@@ -914,3 +914,46 @@ final class Box<T>: @unchecked Sendable {
     init(_ v: T) { self.v = v }
     var value: T { get { l.withLock { v } } set { l.withLock { v = newValue } } }
 }
+
+/// Claude in a terminal: Codex gets its own window. Nothing is really opened here.
+extension ContinuityTests {
+    final class Opened: @unchecked Sendable { var scripts: [String] = [] }
+    func terminal(_ raw: String, _ entrypoint: String, _ opened: Opened) async throws -> (String, URL) {
+        try config().save()
+        let (r, log) = try runner("ok")
+        var ctx = Commands.Context(cwd: root, session: "sess-1", transcript: try transcript().path, permissionMode: "acceptEdits", fromClaudeCode: true, raw: raw)
+        ctx.entrypoint = entrypoint
+        ctx.launch = { target in
+            if target.hasPrefix("codex://") { return false }
+            opened.scripts.append((try? String(contentsOfFile: target, encoding: .utf8)) ?? ""); return true
+        }
+        var args = raw.split(separator: " ").map(String.init)
+        return (try await Commands.switchTo(&args, ctx, start: { _, id in Task.detached { try? await r.run(id) } }), log)
+    }
+
+    func testSwitchFromATerminalOpensCodexInAWindowWithTheInstruction() async throws {
+        try XCTSkipIf(ProcessRunner.find("codex") == nil, "needs a codex command on PATH")
+        let opened = Opened()
+        let (said, log) = try await terminal("codex don't touch 'legacy'; $(rm -rf x)", "cli", opened)
+        XCTAssertTrue(said.contains("new terminal window"), said)
+        XCTAssertEqual(opened.scripts.count, 1)
+        let s = opened.scripts[0]
+        XCTAssertTrue(s.contains("'resume'")); XCTAssertTrue(s.contains("'-s' 'workspace-write' '-a' 'on-request'")); XCTAssertTrue(s.contains("forced_login_method=\"chatgpt\""))
+        XCTAssertTrue(s.contains("'--' 'thread-1' 'don'\\''t touch '\\''legacy'\\''; $(rm -rf x)'"), s)
+        XCTAssertTrue(s.contains("OPENAI_API_KEY"), "billing variables are removed")
+        let methods = FakeCodex.requests(log).compactMap { $0["method"] as? String }
+        XCTAssertFalse(methods.contains("turn/start"), "the window does the work, not CrossPoint")
+        let t = try store.openContinuityTask(project: root)!
+        XCTAssertEqual(t.owner, ContinuityOwner.none); XCTAssertEqual(t.state, .withCodex); XCTAssertNil(t.instruction)
+    }
+
+    func testNoWindowInTheDesktopAppAndShellQuotingHolds() async throws {
+        let opened = Opened()
+        let (said, _) = try await terminal("codex go on", "claude-desktop", opened)
+        XCTAssertTrue(said.contains("working on your instruction"), said); XCTAssertTrue(said.contains("background"), said)
+        XCTAssertTrue(opened.scripts.isEmpty)
+        let out = try await ProcessRunner.run(URL(fileURLWithPath: "/bin/sh"), ["-c", "printf %s " + CodexWindow.quoted("a'b\n\"c\" $HOME `x`")], in: tmp, timeout: 10)
+        XCTAssertEqual(out.stdout, "a'b\n\"c\" $HOME `x`")
+        for _ in 0..<50 where try store.openContinuityTask(project: root)!.owner != .none { try await Task.sleep(for: .milliseconds(100)) }
+    }
+}

@@ -13,6 +13,9 @@
 - Work that CrossPoint starts (a limit, or a switch with an instruction) goes to the app only if the conversation there can change nothing but this project's folder. If it has full access there, you can allow that with `--full-access-in-app on`. Otherwise, and when it is read-only there, when the app does not take the message within 20 seconds, when Claude is in plan mode, when you chose a `--codex-model` or bought Codex credits, the work continues in a full copy of the conversation, limited to the folder. Codex has nothing of a copy in its cache and reads it once as new. Go on in the copy (`/crosspoint:open`): what you type in the earlier one no longer reaches Claude.
 - If Codex works silently in its own app for more than 10 minutes, CrossPoint can no longer tell that it is busy.
 
+- The terminal window is a macOS `.command` file, so it opens in whichever app handles those (normally Terminal). Codex may first ask you to trust the folder.
+- While CrossPoint's own background Codex is working, the conversation cannot be opened elsewhere.
+
 **Automatic fallback and return**
 - After a limit, Claude continues by itself in a conversation that stayed open. If you closed it or quit the app, you get a notification, and everything from Codex arrives with your next message. Sessions started with `claude -p` are resumed by themselves.
 - Claude continues with the permissions the conversation has. If it has to ask you for something, it waits for your answer.

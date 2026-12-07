@@ -11,6 +11,9 @@ public enum Commands {
         public var fromClaudeCode: Bool
         /// What was typed after the command, exactly (an instruction keeps its quotes and line breaks).
         public var raw: String
+        /// Where this Claude runs ("cli", "claude-desktop", ...), and how a link or file is opened (tests pass their own).
+        public var entrypoint: String? = Home.underTests ? nil : ProcessInfo.processInfo.environment["CLAUDE_CODE_ENTRYPOINT"]
+        public var launch: @Sendable (String) -> Bool = { CodexWindow.launch($0) }
         public init(cwd: String, session: String? = nil, transcript: String? = nil, permissionMode: String? = nil, fromClaudeCode: Bool = false, raw: String = "") {
             self.raw = raw
             self.cwd = cwd; self.session = session; self.transcript = transcript; self.permissionMode = permissionMode; self.fromClaudeCode = fromClaudeCode
@@ -324,7 +327,7 @@ public enum Commands {
                     return open.owner == .returning ? "\(name) is on its way back to Claude." : "Codex is already working on \(name). Type /crosspoint:open to see it there." + (text == nil ? "" : " Your new instruction was not sent: give it there, or wait until Codex has finished.")
                 }
                 t = open
-                guard text != nil || t.state == .codexInterrupted else { return "\(name) is already with Codex.\n" + show(t) }
+                guard text != nil || t.state == .codexInterrupted else { return "\(name) is already with Codex.\n" + show(t, ctx, store) }
                 try store.setInstruction(t.id, text)
             } else {
                 guard let (session, path) = ctx.session.flatMap({ s in ctx.transcript.map { (s, $0) } }) ?? latestClaudeSession(root),
@@ -339,15 +342,25 @@ public enum Commands {
                 try store.setLimit(t.id, kind: "manual", confirmed: false, resetsAt: nil)
                 try store.setInstruction(t.id, text)
             }
-            try store.log(t.id, "switch.codex", ["instruction": text != nil])
+            // Claude in a terminal: Codex gets its own terminal window and takes the instruction there, where the owner sees it.
+            let window = ctx.entrypoint == "cli" && ProcessRunner.find("codex") != nil
+            try store.log(t.id, "switch.codex", ["instruction": text != nil, "window": window])
             guard let now = await follow(t.id, store, start: start) else { return "Still moving \(name) to Codex (a long conversation takes longer). /crosspoint:status shows when it is there." }
             if let e = ((try? store.continuityEvents(t.id)) ?? []).last(where: { ["switch.codex", "handoff.failed", "codex.continue_failed"].contains($0.kind) }), e.kind != "switch.codex" {
                 let why = (try? JSONSerialization.jsonObject(with: Data((e.data ?? "").utf8)) as? [String: Any])?["error"] as? String
                 return "\(name) did not move. \(why ?? "")\nNothing was lost: \(now.owner == .claude ? "Claude still has it" : "the Codex conversation is as it was")."
             }
-            return (now.state == .withCodex ? "This conversation is now in Codex too, with your messages, images and files. Codex is waiting for you there."
-                                            : "Codex has the conversation and is \(text == nil ? "continuing" : "working on your instruction").")
-                + "\n" + show(now) + "\n\nTo come back, \(now.state == .withCodex ? "send any message here" : "send a message here when Codex is done, or type /crosspoint:switch claude"). Claude will know everything that happened in Codex."
+            let held = ((try? store.continuityEvents(t.id)) ?? []).last { $0.kind == "codex.thread" }.map { $0.data?.contains("\"held\":true") == true } ?? false
+            let waiting = now.state == .withCodex
+            // A conversation that is already open somewhere stays there; a second window could not write to it.
+            let opened = waiting && window && !held && CodexWindow.open(now, project, prompt: text, launch: ctx.launch)
+            let first: String
+            if opened { first = "Codex is opening in a new terminal window with this conversation" + (text == nil ? "." : " and your instruction.") }
+            else if waiting, window, !held, let text { first = "This conversation is now in Codex too, but a new window could not be opened. Run the line below and give it your instruction there: \(text)" }
+            else if waiting { first = "This conversation is now in Codex too, with your messages, images and files. Codex is waiting for you there." }
+            else { first = "Codex has the conversation and is \(text == nil ? "continuing" : "working on your instruction")." }
+            return first + "\n" + (opened ? "  Terminal: codex resume \(now.codexThread ?? "")" : show(now, ctx, store))
+                + "\n\nTo come back, \(waiting && text == nil ? "send any message here" : "send a message here when Codex is done, or type /crosspoint:switch claude"). Claude will know everything that happened in Codex."
         }
         let force = args.contains("--now")
         guard let t = open, t.owner != .claude else {
@@ -395,27 +408,30 @@ public enum Commands {
         return "SIMULATED: CrossPoint now behaves as if Claude had reached its 5-hour limit, for \(Duration.short(minutes * 60)). Your real limit is untouched.\nCodex takes over by itself (this does use your Codex plan). /crosspoint:status shows it, /crosspoint:open opens it.\nWhen the time is up, CrossPoint asks Codex to stop at a safe point, and Claude continues here by itself. Keep this conversation open."
     }
 
-    /// Where the Codex conversation is. In the Claude app it is opened in the Codex app right away; a terminal user stays there.
-    static func show(_ t: ContinuityTask) -> String {
-        guard let th = t.codexThread else { return "" }
-        let desktop = ProcessInfo.processInfo.environment["CLAUDE_CODE_ENTRYPOINT"] == "claude-desktop" && !Home.underTests
-            && ProcessInfo.processInfo.environment["CROSSPOINT_NO_NOTIFICATIONS"] == nil
-        return "  Codex app: " + (desktop && openLink(th) ? "opening it now" : "/crosspoint:open") + "\n  Terminal: codex resume \(th)"
+    /// CrossPoint's own background Codex holds the conversation: opening it now would only show "open in another app".
+    static func busyHere(_ t: ContinuityTask, _ store: ContinuityStore) -> Bool {
+        guard t.owner == .codex || t.owner == .transferring else { return false }
+        return ((try? store.continuityEvents(t.id)) ?? []).last { $0.kind == "codex.turn" }?.data?.contains("\"inApp\":true") != true
     }
 
-    static func openLink(_ thread: String) -> Bool {
-        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/open"); p.arguments = ["codex://threads/\(thread)"]
-        p.standardError = FileHandle.nullDevice
-        guard (try? p.run()) != nil else { return false }
-        p.waitUntilExit()
-        return p.terminationStatus == 0
+    /// Where the Codex conversation is. In the Claude app it is opened in the Codex app right away; a terminal user stays there.
+    static func show(_ t: ContinuityTask, _ ctx: Context, _ store: ContinuityStore) -> String {
+        guard let th = t.codexThread else { return "" }
+        if busyHere(t, store) { return "  It works in the background. Once it has finished, /crosspoint:open shows it (codex resume \(th))." }
+        let app = ctx.entrypoint == "claude-desktop" && ctx.launch("codex://threads/\(th)")
+        return (ctx.entrypoint == "cli" ? "  Open it: /crosspoint:open" : "  Codex app: " + (app ? "opening it now" : "/crosspoint:open")) + "\n  Terminal: codex resume \(th)"
     }
 
     static func open(_ ctx: Context) throws -> String {
-        guard let (root, _) = ContinuityConfig.load().project(containing: ctx.cwd), let t = try ContinuityStore().openContinuityTask(project: root), let th = t.codexThread else {
+        let store = try ContinuityStore()
+        guard let (root, project) = ContinuityConfig.load().project(containing: ctx.cwd), let t = try store.openContinuityTask(project: root), let th = t.codexThread else {
             throw ContinuityError.handoff("there is no Codex conversation for this project yet")
         }
-        return (openLink(th) ? "Asked macOS to open it in the Codex app (codex://threads/\(th))." : "No app on this Mac opens codex:// links.") + "\nIn a terminal: codex resume \(th)"
+        if busyHere(t, store) { return "Codex is still working on this in the background, so it cannot be opened yet. /crosspoint:status shows when it has finished; then type /crosspoint:open again." }
+        let line = "\nIn a terminal: codex resume \(th)"
+        if ctx.entrypoint != "cli", ctx.launch("codex://threads/\(th)") { return "Asked macOS to open it in the Codex app (codex://threads/\(th))." + line }
+        if CodexWindow.open(t, project, prompt: nil, launch: ctx.launch) { return "Opening Codex in a new terminal window." + line }
+        return "Could not open it by itself." + line
     }
 
     /// The newest conversation Claude Code stored for this folder (looked up by file time, never changed).

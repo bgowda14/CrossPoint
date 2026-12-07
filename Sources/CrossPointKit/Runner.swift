@@ -79,7 +79,9 @@ public struct ContinuityRunner: Sendable {
             var ctx = try TranscriptContext.read(transcript: URL(fileURLWithPath: tp), attachmentsDir: attachments, after: known == nil ? nil : t.lastClaudeEvent)
             if ctx.entrypoint == nil { ctx.entrypoint = t.claudeEntrypoint }
             if let i = t.instruction { try ctx.attach(i, attachments) }
-            let quiet = t.waitsForOwner
+            // Claude in a terminal: the instruction is typed into Codex's own window, so here Codex only gets the note.
+            let window = t.limitKind == "manual" && ((try? store.continuityEvents(id)) ?? []).last { $0.kind == "switch.codex" }?.data?.contains("\"window\":true") == true
+            var quiet = t.waitsForOwner
             var changes: [String] = []
             if let cp1 = t.checkpointCodex, known != nil { changes = try await WorkspaceSnapshot.changes(project: t.folder, from: cp1, to: cp) }
             else if let base = t.baseCommit { changes = try await WorkspaceSnapshot.changes(project: t.folder, from: base, to: cp) }
@@ -136,6 +138,7 @@ public struct ContinuityRunner: Sendable {
             t.codexMark = p?.lastTurn; t.codexPath = p?.path
             }
             try store.update(t)
+            if window, !held { quiet = true }
             // Open in the Codex app: send it there, into the same conversation. If nothing new was said, there is nothing to send.
             var inApp: String?
             let nothingNew = held && quiet && ctx.dialogue.isEmpty && changes.isEmpty && ctx.attachments.isEmpty
@@ -149,13 +152,14 @@ public struct ContinuityRunner: Sendable {
                     let end = now().addingTimeInterval(pickupSeconds)
                     while now() < end, try await CodexProgress.turn(s, t.codexThread!, id: turn)?.ended == false { try await Task.sleep(for: .milliseconds(500)) }
                     if t.codexMark == lastBefore { t.codexMark = turn }
-                } else if !nothingNew { try await inject(Self.brief(t, ctx, changes, sameThread: sameThread), ctx, s, t.codexThread!) }
+                } else if !nothingNew { try await inject(Self.brief(t, ctx, changes, sameThread: sameThread, wait: true), ctx, s, t.codexThread!) }
                 s.close(); WorkerProcess.clear(id)
                 t.state = .withCodex; t.codexSummary = Self.summary(t, status: "waiting", report: "", delta: []); t.deliveredToClaude = false
                 t.codexSeen = CodexProgress.modified(t.codexPath)
                 try store.update(t)
                 guard try store.transfer(id, from: .transferring, to: .none) else { throw ContinuityError.handoff("ownership changed during the switch") }
-                try store.log(id, "codex.thread", ["thread": t.codexThread!, "sameThread": sameThread, "images": ctx.attachments.filter(\.isImage).count, "handoffSeconds": now().timeIntervalSince(started)])
+                if t.instruction != nil { try store.setInstruction(id, nil) }
+                try store.log(id, "codex.thread", ["thread": t.codexThread!, "sameThread": sameThread, "held": held, "images": ctx.attachments.filter(\.isImage).count, "handoffSeconds": now().timeIntervalSince(started)])
                 return try store.continuityTask(id) ?? t
             }
             guard try store.transfer(id, from: .transferring, to: .codex) else { throw ContinuityError.handoff("ownership changed during the handoff") }
@@ -536,8 +540,8 @@ public struct ContinuityRunner: Sendable {
 
     // MARK: text
 
-    static func brief(_ t: ContinuityTask, _ c: TranscriptContext, _ changes: [String], sameThread: Bool = false, queued: Bool = false) -> String {
-        let manual = t.limitKind == "manual", quiet = t.waitsForOwner
+    static func brief(_ t: ContinuityTask, _ c: TranscriptContext, _ changes: [String], sameThread: Bool = false, queued: Bool = false, wait: Bool = false) -> String {
+        let manual = t.limitKind == "manual", quiet = wait || t.waitsForOwner
         var l = ["\(CodexProgress.mark) " + (manual ? "The owner moved this conversation from Claude Code to you. You share the same project folder."
                                               : "You are continuing a coding task that Claude Code was doing in this same project folder. Claude stopped because: \(LimitVerdict.Kind.label(t.limitKind))."
                                               + (t.claudeResetsAt.map { " Claude is expected back at \(ISO8601DateFormatter().string(from: $0))." } ?? ""))]

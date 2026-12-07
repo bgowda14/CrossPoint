@@ -83,7 +83,13 @@ Type these in Claude Code. The commands themselves use no model (one exception: 
 | `/crosspoint:simulate [minutes]` | Rehearses a usage limit, clearly marked as simulated |
 | `/crosspoint:remove`, `/crosspoint:uninstall` | Turns it off here, or removes it |
 
-In Codex, continue in its app or with `codex resume <thread>`. There is nothing to install on that side.
+Where Codex appears:
+
+- **Claude in a terminal:** `switch codex` opens Codex in a new terminal window, and gives it your instruction there. It can change only this project and asks before anything more.
+- **Claude Desktop:** the Codex app. Without the app, `/crosspoint:open` uses a terminal window.
+- **At a usage limit:** Codex works in the background. `/crosspoint:open` shows it once it has finished.
+
+The Codex app is optional. The Codex CLI is what CrossPoint needs.
 
 Settings, per project:
 
@@ -133,7 +139,7 @@ Apart from that short "Ready" call, it makes no model call of its own. It stores
 
 | What | Kind | Result |
 |---|---|---|
-| Rules, switching, recovery, ownership, billing refusal (alpha.4) | Simulated, with a fake Codex | 70 passed, 1 opt-in skipped |
+| Rules, switching, recovery, ownership, billing refusal (alpha.5) | Simulated, with a fake Codex | 72 passed, 1 opt-in skipped |
 | Switching by hand, both ways, with instructions given directly to Codex (alpha.1) | Live models | 14 of 14 checks |
 | An open conversation: switch, return, fallback, return with nobody typing (alpha.4) | Live models, simulated limit | 15 of 15 checks |
 | Waking an idle Claude conversation after the reset (alpha.4) | Claude Code itself, simulated provider and limit | 5 of 5 checks |
@@ -142,6 +148,7 @@ Apart from that short "Ready" call, it makes no model call of its own. It stores
 | Recognising limits (alpha.1) | 19 genuine past limits, replayed | 19 of 19, 35 other errors ignored |
 | Claude Desktop, by hand: switch, return, fallback | Live models, simulated limit | Worked |
 | Claude waking by itself in Claude Desktop's window | | **Not confirmed yet** |
+| Codex opening in its own terminal window (alpha.5) | Script and options checked, window not yet tried by hand | **Not confirmed yet** |
 | An interactive terminal session | | **Not confirmed yet** |
 | Claude and Codex both out of usage | Simulated only | **Not seen live** |
 | A handoff at a genuine limit, as it happens | | **Not done yet** |

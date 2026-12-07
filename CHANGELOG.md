@@ -2,6 +2,10 @@
 
 CrossPoint is in alpha. Nothing has been released publicly yet.
 
+## 0.1.0-alpha.5
+- Claude in a terminal: `switch codex` and `open` start Codex in a new terminal window. No Codex app needed.
+- Codex is no longer opened while it is still working in the background, which showed "open in another app".
+
 ## 0.1.0-alpha.4
 - An open Claude conversation continues by itself after the reset, also when Codex ran out too.
 
