@@ -1,4 +1,6 @@
-<img src="assets/banner.png" width="600" alt="CrossPoint">
+<p align="center">
+  <img src="assets/banner.png" width="100%" alt="CrossPoint">
+</p>
 
 Switch agents. Keep your context.
 
