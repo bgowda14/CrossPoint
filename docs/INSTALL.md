@@ -11,21 +11,12 @@ You do not clone anything, compile anything or set up a service.
 
 ## Install
 
-Public release (not published yet):
-
 ```
 claude plugin marketplace add https://github.com/bgowda14/CrossPoint/releases/latest/download/marketplace.json
 claude plugin install crosspoint@crosspoint
 ```
 
-Private alpha: you received a folder called `local-marketplace`. Put it somewhere it can stay and run:
-
-```
-claude plugin marketplace add /path/to/local-marketplace
-claude plugin install crosspoint@crosspoint
-```
-
-The alpha is not notarized by Apple. If you downloaded it with a browser, macOS will block the program. Ask for a notarized copy rather than turning protection off.
+The program is not notarized by Apple. Install it with the two lines above rather than downloading the file with a browser, which makes macOS block it.
 
 Open a **new** Claude Code conversation afterwards. Conversations that were already open do not have the plugin.
 

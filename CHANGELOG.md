@@ -1,6 +1,6 @@
 # Changelog
 
-CrossPoint is in alpha. Nothing has been released publicly yet.
+CrossPoint is in alpha. 0.1.0-alpha.5 is the first public release; earlier ones were tested privately.
 
 ## 0.1.0-alpha.5
 - Claude in a terminal: `switch codex` and `open` start Codex in a new terminal window. No Codex app needed.

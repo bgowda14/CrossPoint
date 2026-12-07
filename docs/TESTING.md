@@ -12,10 +12,10 @@ mkdir -p ~/crosspoint-trial && cd ~/crosspoint-trial && git init
 
 ## 1 and 2. Install, once for Claude Desktop and the terminal
 
-Both use the same plugins, so this is one install. In a terminal, with the path to your alpha folder:
+Both use the same plugins, so this is one install. In a terminal:
 
 ```
-claude plugin marketplace add /path/to/local-marketplace
+claude plugin marketplace add https://github.com/bgowda14/CrossPoint/releases/latest/download/marketplace.json
 claude plugin install crosspoint@crosspoint
 ```
 
