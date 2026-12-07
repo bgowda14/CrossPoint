@@ -1,11 +1,11 @@
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo.svg" width="420" alt="CrossPoint"></picture>
+  <img src="assets/banner.png" width="860" alt="CrossPoint: switch agents, keep your context">
 </p>
 
-<h3 align="center">Switch agents. Keep your context.</h3>
+<h3 align="center">Claude hits its limit. Codex takes over automatically.</h3>
 
 <p align="center">
-  Plan with Claude, let Codex build it, come back to Claude.<br>
+  Move a conversation between Claude Code and Codex, by itself at a usage limit or whenever you like.<br>
   Your instructions, images, files and unfinished work travel with you.
 </p>
 
@@ -31,16 +31,19 @@
 
 ## Why
 
-You pay for Claude and for ChatGPT. Moving a task between them means explaining everything again, and a usage limit stops the work wherever it happens to be. CrossPoint moves the conversation itself, between the two real tools.
+You pay for Claude and for ChatGPT. A usage limit stops the work wherever it happens to be, and moving it by hand means explaining everything again.
 
-| | |
-|---|---|
-| 🔀 **Switch any time** | Either direction. Add a new instruction if you like: `/crosspoint:switch codex build what we agreed` |
-| 🌙 **Keep going at a limit** | When Claude reaches its usage limit, Codex carries on with the task |
-| ↩️ **Come back by itself** | After the reset, an open Claude conversation picks up what Codex did and continues |
-| 🧠 **Nothing to repeat** | Claude learns what Codex did, and what you told Codex directly |
-| 🔑 **Your subscriptions only** | No API key, extra account, server or telemetry |
-| 🧩 **Your setup stays** | The normal `claude` and `codex`, with your skills, plugins and MCP servers |
+## What you get
+
+- ⚡ **Automatic handoff.** When Claude reaches its usage limit, CrossPoint moves the task to Codex by itself, and Codex carries on. You do nothing.
+- ↩️ **Automatic return.** After Claude's limit resets, your open Claude conversation picks up what Codex did and continues by itself.
+- 🪙 **No starting over, fewer tokens.** The first switch brings the conversation across. Later switches continue the same Codex thread and send only what is new, so Codex can reuse its cache instead of reading everything as new.
+- 🔀 **Switch any time.** Either direction, with a new instruction if you like: `/crosspoint:switch codex build what we agreed`
+- 🧠 **Nothing to repeat.** Claude learns what Codex did, and what you told Codex directly.
+- 🔑 **Your subscriptions only.** No API key, extra account, server or telemetry.
+- 🧩 **Your setup stays.** The normal `claude` and `codex`, with your skills, plugins and MCP servers.
+
+In one real conversation, a later switch read 9,374 tokens as new out of 99,614. The rest came from Codex's cache. A copy of a conversation, used only [when the original cannot be](docs/LIMITATIONS.md), is read once as new.
 
 > [!NOTE]
 > **Alpha, macOS only.** Switching and returning work in Claude Desktop and the Codex app. The automatic parts have so far been tested with simulated usage limits, not a genuine one. See [what is tested](#what-is-tested).
@@ -173,4 +176,4 @@ Not yet. A conversation starts in Claude Code and can then go back and forth.
 
 ---
 
-Created by **Bharath Gowda**. Apache-2.0. CrossPoint is an independent project, not affiliated with or endorsed by Anthropic or OpenAI. See [NOTICE](NOTICE).
+Copyright © 2026 **Bharath Gowda**. Released under the [Apache License 2.0](LICENSE). CrossPoint is an independent project, not affiliated with or endorsed by Anthropic or OpenAI. See [NOTICE](NOTICE).
