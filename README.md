@@ -1,184 +1,148 @@
-<p align="center">
-  <img src="assets/banner.png" width="860" alt="CrossPoint: switch agents, keep your context">
-</p>
+<img src="assets/banner.png" width="600" alt="CrossPoint">
 
-<h3 align="center">Claude hits its limit. Codex takes over automatically.</h3>
+Switch agents. Keep your context.
 
-<p align="center">
-  Move a conversation between Claude Code and Codex, by itself at a usage limit or whenever you like.<br>
-  Your instructions, images, files and unfinished work travel with you.
-</p>
+CrossPoint is a local Claude Code plugin for switching between Claude Code and Codex while preserving conversation context, reference images and work in progress. It supports manual switching and automatic handoff when Claude reaches a confirmed usage limit.
 
-<p align="center">
-  <a href="https://github.com/bgowda14/CrossPoint/actions/workflows/ci.yml"><img src="https://github.com/bgowda14/CrossPoint/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/status-alpha-8577C2" alt="Status: alpha">
-  <img src="https://img.shields.io/badge/macOS-14%2B-2B2F33?logo=apple&logoColor=white" alt="macOS 14 or later">
-  <img src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white" alt="Swift 6">
-  <img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757" alt="Claude Code plugin">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache 2.0"></a>
-</p>
+**Status:** public alpha · macOS 14 or later · Apache License 2.0
 
-<p align="center">
-  <a href="#install">Install</a> ·
-  <a href="#use">Commands</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#privacy-and-safety">Privacy</a> ·
-  <a href="#what-is-tested">Tests</a> ·
-  <a href="#faq">FAQ</a>
-</p>
+## Overview
 
-<p align="center"><img src="assets/demo.gif" width="860" alt="Plan with Claude, switch to Codex, come back"></p>
+- **Manual switching:** move a Claude conversation to Codex, optionally with a new instruction, and return to the original Claude conversation.
+- **Automatic fallback:** when Claude reaches a confirmed usage limit, Codex continues the unfinished task using your existing subscription.
+- **Automatic return:** after the reported reset, CrossPoint requests a safe checkpoint and wakes the original open Claude conversation with Codex's progress.
+- **Context continuity:** transfer accessible messages, attachments, project state and changed files, including instructions given directly to Codex.
+- **Native tools:** keep using Claude Code and Codex with your existing skills, plugins and MCP configuration. No separate coding interface is required.
 
-## Why
+Automatic fallback and return have been demonstrated with simulated usage limits. A handoff during genuine live quota exhaustion has not yet been observed. See [validation](#validation) and [known limitations](docs/LIMITATIONS.md).
 
-You pay for Claude and for ChatGPT. A usage limit stops the work wherever it happens to be, and moving it by hand means explaining everything again.
+## Installation
 
-## What you get
+Requirements:
 
-- ⚡ **Automatic handoff.** When Claude reaches its usage limit, CrossPoint moves the task to Codex by itself, and Codex carries on. You do nothing.
-- ↩️ **Automatic return.** After Claude's limit resets, your open Claude conversation picks up what Codex did and continues by itself.
-- 🪙 **No starting over, fewer tokens.** The first switch brings the conversation across. Later switches continue the same Codex thread and send only what is new, so Codex can reuse its cache instead of reading everything as new.
-- 🔀 **Switch any time.** Either direction, with a new instruction if you like: `/crosspoint:switch codex build what we agreed`
-- 🧠 **Nothing to repeat.** Claude learns what Codex did, and what you told Codex directly.
-- 🔑 **Your subscriptions only.** No API key, extra account, server or telemetry.
-- 🧩 **Your setup stays.** The normal `claude` and `codex`, with your skills, plugins and MCP servers.
+- macOS 14 or later.
+- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.300 or later.
+- [Codex CLI](https://developers.openai.com/codex/cli).
+- Both providers signed in with your own eligible subscription.
 
-In one real conversation, a later switch read 9,374 tokens as new out of 99,614. The rest came from Codex's cache. A copy of a conversation, used only [when the original cannot be](docs/LIMITATIONS.md), is read once as new.
-
-> [!NOTE]
-> **Alpha, macOS only.** Switching and returning work in Claude Desktop and the Codex app. The automatic parts have so far been tested with simulated usage limits, not a genuine one. See [what is tested](#what-is-tested).
-
-## Install
-
-You need macOS 14 or later, [Claude Code](https://code.claude.com/docs/en/setup) 2.1.300 or later and the [Codex CLI](https://developers.openai.com/codex/cli), each signed in with your own plan.
+Install through Claude Code:
 
 ```bash
 claude plugin marketplace add bgowda14/CrossPoint
 claude plugin install crosspoint@crosspoint
 ```
 
-Then open your project in Claude Code and type:
+Open a project in Claude Code and run:
 
-```
+```text
 /crosspoint:setup
 ```
 
-It shows how both tools are signed in, what would be shared, and the one line to type if you agree. Nothing is switched on before that. [More about installing](docs/INSTALL.md)
+Setup checks existing authentication and explains what will be shared. Each project requires your explicit authorization and consent before context is sent to the other provider. See the [installation guide](docs/INSTALL.md) for configuration and uninstall instructions.
 
-## Use
+## Usage
 
-Type these in Claude Code. The commands themselves use no model (one exception: a plain switch to a conversation that is open in the Codex app makes one short call), so they also work while Claude is at its limit.
+Run these commands in Claude Code:
 
-| Command | What it does |
-|---|---|
-| `/crosspoint:switch codex` | Moves this conversation to Codex, which waits for you there |
-| `/crosspoint:switch codex <instruction>` | Moves it and gives Codex something to do right away |
-| `/crosspoint:switch claude` | Brings it back. If Codex is not working, just send a message in the Claude conversation |
-| `/crosspoint:open` | Opens the Codex conversation |
-| `/crosspoint:status` | Who has the work, how full each plan is, when it resets |
-| `/crosspoint:setup` | Turns it on for a project, or changes its settings |
-| `/crosspoint:doctor` | Checks everything and says how to fix what is wrong |
-| `/crosspoint:simulate [minutes]` | Rehearses a usage limit, clearly marked as simulated |
-| `/crosspoint:remove`, `/crosspoint:uninstall` | Turns it off here, or removes it |
+| Command | Purpose |
+| --- | --- |
+| `/crosspoint:switch codex` | Transfer the conversation to Codex and wait for your next instruction. |
+| `/crosspoint:switch codex <instruction>` | Transfer the conversation and start the requested work. |
+| `/crosspoint:switch claude` | Request a return to the original Claude conversation. |
+| `/crosspoint:open` | Open the transferred Codex conversation. |
+| `/crosspoint:status` | Show the current provider, available usage information and reset times. |
+| `/crosspoint:setup` | Authorize a project or change its settings. |
+| `/crosspoint:doctor` | Check the installation and provider authentication. |
+| `/crosspoint:simulate [minutes]` | Test fallback with a clearly labelled simulated usage limit. |
+| `/crosspoint:remove` | Disable CrossPoint for the current project. |
+| `/crosspoint:uninstall` | Remove CrossPoint's installed components. |
 
-Where Codex appears:
+When Codex is idle, sending a message in the original Claude conversation also brings its new progress back to Claude.
 
-- **Claude in a terminal:** `switch codex` opens Codex in a new terminal window, and gives it your instruction there. It can change only this project and asks before anything more.
-- **Claude Desktop:** the Codex app. Without the app, `/crosspoint:open` uses a terminal window.
-- **At a usage limit:** Codex works in the background. `/crosspoint:open` shows it once it has finished.
+From a Claude terminal session, a manual switch opens Codex in a separate terminal window. From Claude Desktop, it opens the Codex app; if that app is unavailable, `/crosspoint:open` uses a terminal window. Automatic fallback runs Codex in the background, and the conversation can be opened after that work stops. The Codex desktop app is optional; the CLI is required.
 
-The Codex app is optional. The Codex CLI is what CrossPoint needs.
+Most commands do not call a model. A plain switch into a conversation already open in the Codex app may make a short synchronization call. Instructions and automatic continuation consume the destination provider's subscription usage.
 
-Settings, per project:
+### Project settings
 
-| Option for setup | Choices (default first) |
-|---|---|
-| `--share` | `codex`, `none`. You always choose this yourself |
-| `--auto` | `on`, `off`: continue in Codex by itself at a confirmed limit |
-| `--return` | `checkpoint`: at Codex's next safe point once Claude is back. `finish`: when Codex is done. `immediate`. `manual` |
-| `--prefer` | `claude`, `codex`: who keeps the work after an automatic handoff when both could |
-| `--claude-model`, `--codex-model` | The model for work CrossPoint starts itself. In an open conversation, choose it as usual with `/model` |
-| `--full-access-in-app` | `off`, `on`: if a conversation has full access in the Codex app, may work that CrossPoint starts run there with it? Off: it runs in a copy that can only change this project |
-| `--statusline` | `on`, `off` |
+| Setup option | Values and behavior |
+| --- | --- |
+| `--share` | `codex` or `none`. Requires your explicit consent. |
+| `--auto` | `on` or `off`. Enables automatic fallback at a confirmed usage limit. |
+| `--return` | `checkpoint` (default), `finish`, `immediate` or `manual`. |
+| `--prefer` | `claude` (default) or `codex`. Determines which provider retains work after automatic fallback when both are available. |
+| `--claude-model`, `--codex-model` | Select models for work started by CrossPoint. Use the provider's normal model selector in an interactive conversation. |
+| `--full-access-in-app` | `off` (default) or `on`. Explicitly allows CrossPoint-started work in a Codex app conversation with full access. Otherwise, it uses a project-restricted copy. |
+| `--statusline` | `on` or `off`. |
 
-## Privacy and safety
+For unattended return, keep the original Claude conversation open and the Mac awake. Provider approval requests still require your interaction. If the conversation is closed, CrossPoint notifies you instead of continuing in that window.
 
-- One agent changes files at a time.
-- Nothing is switched on until you type the consent line yourself, project by project.
-- It never reads or stores a login, token or cookie, and has no network code of its own.
-- It refuses a tool that would bill an API key, and stops before purchased Codex credits.
+## Context and token usage
 
-### What you agree to
+The first transfer imports the accessible Claude conversation into a native Codex thread. Later switches reuse that thread where possible and send the new context since the previous synchronization. Returning to Claude adds Codex's new messages and changes to the original Claude session.
 
-If you turn sharing on, Codex (OpenAI) receives, for that project only, when you switch or at a limit: your messages and Claude's replies from that conversation, its tool activity as far as Codex's own importer takes it over, the files and images you attached, and access to the project folder. On the way back, Claude (Anthropic) receives what was said in that Codex conversation and the list of changed files. An AI agent cannot agree to this for you: setup accepts it only when you type it.
+Reusing a thread can preserve a cacheable conversation prefix. It does **not** make historical context free or provide permanent model memory: cache availability, context limits and compaction remain provider-controlled. If CrossPoint must create a copy, the copied history may be processed as uncached input.
 
-## How it works
+In one measured conversation, a later switch used 99,614 input tokens, of which 90,240 were cached and 9,374 were uncached. This is an example, not a guaranteed saving. See [benchmarks](docs/BENCHMARKS.md) and [copy conditions](docs/LIMITATIONS.md).
 
-```mermaid
-flowchart LR
-    C["Claude Code<br/>your conversation"] -- "switch, or a confirmed limit" --> X["Codex<br/>native thread"]
-    X -- "switch back, or Claude's reset" --> C
-    C <--> P[("CrossPoint<br/>~/.crosspoint")]
-    X <--> P
-    P <--> G[("Git snapshot<br/>of your project")]
-```
+## Architecture
 
-1. CrossPoint takes a Git snapshot that touches neither your branch, index nor stash.
-2. Codex's own importer turns the Claude conversation into a native Codex thread. CrossPoint adds your exact messages, the images and the list of changed files. The next time you switch, the same thread continues and gets only what is new. If that thread is open in the Codex app, CrossPoint puts its message in Codex's own queue and the app continues there, if its permissions there are [no wider than the project](docs/LIMITATIONS.md). That keeps Codex's cache, so it does not read the whole conversation as new.
-3. One agent changes files at a time. While Codex works, Claude can read but not edit. If Codex is busy in its own app, CrossPoint waits instead of talking over it.
-4. When you send a message in the original Claude conversation, CrossPoint reads the Codex thread and gives Claude everything that is new there, including what you typed in Codex.
-5. At a usage limit, Claude Code's own error record has to confirm a used-up plan window. A temporary "too many requests" starts nothing. A small job that macOS starts once a minute watches the reset time, recovers work that was cut off and tells you when Claude is back. A conversation you left open continues by itself after the reset.
+CrossPoint uses Claude Code lifecycle hooks, Codex's native session importer and app-server, and a local SQLite store. It does not modify provider transcript files.
 
-Apart from that short "Ready" call, it makes no model call of its own. It stores its records in `~/.crosspoint`, readable only by you, and never reads or stores a login, token or cookie. [Security](SECURITY.md)
+1. Record a Git checkpoint without changing the working branch, index or stash.
+2. Import or resume the mapped Codex thread and provide the relevant context and accessible attachments.
+3. Coordinate execution ownership so Claude does not edit while Codex owns the task.
+4. Collect new Codex conversation events and file changes for delivery to the original Claude session.
+5. Use a local background job to track reported resets and recover interrupted handoffs independently of model availability.
 
-## What is tested
+When the Codex app already owns the thread, CrossPoint can use Codex's queue if its permissions are suitable. Otherwise, it may need a separate restricted copy. Some integration methods are experimental; see [supported providers](docs/PROVIDERS.md) and [limitations](docs/LIMITATIONS.md).
 
-"Simulated limit" means that no plan was used up. Version in brackets is the one the test last ran on.
+Local records are stored in `~/.crosspoint`. CrossPoint requires no external service or personal infrastructure.
 
-| What | Kind | Result |
-|---|---|---|
-| Rules, switching, recovery, ownership, billing refusal (alpha.5) | Simulated, with a fake Codex | 72 passed, 1 opt-in skipped |
-| Switching by hand, both ways, with instructions given directly to Codex (alpha.1) | Live models | 14 of 14 checks |
-| An open conversation: switch, return, fallback, return with nobody typing (alpha.4) | Live models, simulated limit | 15 of 15 checks |
-| Waking an idle Claude conversation after the reset (alpha.5) | Claude Code itself, simulated provider and limit | 5 of 5 checks |
-| Staying in a conversation the Codex app has open (alpha.3) | Live models and the real app, simulated limit | 14 of 14 checks |
-| Automatic round trip with CrossPoint killed halfway (alpha.1) | Live models, simulated refusal | 10 of 10 checks |
-| Recognising limits (alpha.1) | 19 genuine past limits, replayed | 19 of 19, 35 other errors ignored |
-| Claude Desktop, by hand: switch, return, fallback (alpha.1 to 4) | Live models, simulated limit | Worked |
-| Claude Desktop, hands off: Codex takes over, Claude wakes after the reset and carries on (alpha.5) | Live models, simulated limit | Worked |
-| An interactive terminal, by hand: switch with an instruction, Codex in its own window, a second switch (alpha.5) | Live models | Worked, same Codex thread |
-| Claude and Codex both out of usage: waits, then whoever is back first continues (alpha.5) | Simulated | Passed |
+## Privacy and permissions
 
-Every usage limit in these tests is simulated or replayed. A handoff at a genuine limit has not been watched yet.
+Cross-provider sharing is authorized separately for each project. On transfer, OpenAI receives the accessible Claude conversation, relevant tool activity supported by the importer, attached files and images, and access to the authorized workspace. On return, Anthropic receives new Codex conversation content and the list of changed files.
 
-CrossPoint adds about 8 ms to a message and to each action that can change something (measured on alpha.1). In live tests a switch took 2 to 4 seconds. [Benchmarks](docs/BENCHMARKS.md)
+CrossPoint uses each provider's existing sign-in. It does not read or store authentication tokens or cookies, and has no telemetry. Subscription checks reject API-key execution and guard against purchased Codex credit usage in work managed by CrossPoint.
 
-## FAQ
+Existing provider permissions remain relevant. Review the [security policy](SECURITY.md) and [known limitations](docs/LIMITATIONS.md) before enabling unattended work.
 
-<details><summary><b>Does it cost extra?</b></summary>
+## Validation
 
-CrossPoint is free and open source. The work uses your own Claude and ChatGPT plans. It does not use API keys.
-</details>
+Tests distinguish live model execution, simulated provider failures and replayed historical error records.
 
-<details><summary><b>Does Codex reread the whole conversation every time?</b></summary>
+| Scenario | Evidence |
+| --- | --- |
+| Ownership, billing refusal, switching and recovery rules | 72 automated tests passed; one opt-in test skipped (alpha.5). |
+| Manual round trip, including instructions entered directly in Codex | 14 checks passed with live models (alpha.1). |
+| Open-session switching, fallback and unattended return | 15 checks passed with live models and a simulated limit (alpha.4). |
+| Idle Claude session wake after reset | Five checks passed using Claude Code and a simulated provider limit (alpha.5). |
+| Reusing a thread open in the Codex app | 14 checks passed with live models, the native app and a simulated limit (alpha.3). |
+| Recovery after terminating CrossPoint mid-handoff | 10 checks passed with live models and a simulated refusal (alpha.1). |
+| Historical quota detection | 19 genuine past limits recognized; 35 other errors ignored in replay (alpha.1). |
+| Claude Desktop automatic fallback and return | Observed with live models and a simulated limit (alpha.5). |
+| Interactive terminal switching | Observed across repeated switches using the same Codex thread (alpha.5). |
+| Both providers exhausted | Covered by simulated tests (alpha.5). |
 
-Later switches continue the same Codex thread and send only what is new. When it has to work in a copy instead, Codex reads that copy once as new. [When that happens](docs/LIMITATIONS.md)
-</details>
+Genuine live quota exhaustion and installation on other users' computers remain validation gaps. Conversations currently originate in Claude Code; starting with an unrelated Codex conversation and transferring it to Claude is not supported.
 
-<details><summary><b>Can I leave a long job running overnight?</b></summary>
+Measured hook overhead was approximately 8 ms on alpha.1. Live handoffs took approximately 2–4 seconds in the recorded tests. These measurements are environment-dependent. See [reproducible benchmarks](docs/BENCHMARKS.md) and the [testing guide](docs/TESTING.md).
 
-That is what the automatic fallback and return are for. Keep the conversation open and the Mac awake. If Claude needs your approval for something, it waits for you. This has not yet been seen through a genuine limit.
-</details>
+## Documentation
 
-<details><summary><b>Can I start in Codex and move to Claude?</b></summary>
+- [Installation and uninstall](docs/INSTALL.md)
+- [Supported providers](docs/PROVIDERS.md)
+- [Known limitations](docs/LIMITATIONS.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Testing](docs/TESTING.md)
+- [Benchmarks](docs/BENCHMARKS.md)
+- [Workflow illustration](assets/demo.gif)
+- [Contributing](CONTRIBUTING.md)
+- [Security](SECURITY.md)
+- [Changelog](CHANGELOG.md)
 
-Not yet. A conversation starts in Claude Code and can then go back and forth.
-</details>
+## License
 
-## More
+Copyright © 2026 Bharath Gowda. Licensed under the [Apache License 2.0](LICENSE).
 
-[Installing](docs/INSTALL.md) · [Supported providers](docs/PROVIDERS.md) · [Known limitations](docs/LIMITATIONS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Testing it yourself](docs/TESTING.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
-
----
-
-Copyright © 2026 **Bharath Gowda**. Released under the [Apache License 2.0](LICENSE). CrossPoint is an independent project, not affiliated with or endorsed by Anthropic or OpenAI. See [NOTICE](NOTICE).
+CrossPoint is an independent project and is not affiliated with or endorsed by Anthropic or OpenAI. See [NOTICE](NOTICE).
