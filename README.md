@@ -148,8 +148,7 @@ Apart from that short "Ready" call, it makes no model call of its own. It stores
 | Recognising limits (alpha.1) | 19 genuine past limits, replayed | 19 of 19, 35 other errors ignored |
 | Claude Desktop, by hand: switch, return, fallback | Live models, simulated limit | Worked |
 | Claude waking by itself in Claude Desktop's window | | **Not confirmed yet** |
-| Codex opening in its own terminal window (alpha.5) | Script and options checked, window not yet tried by hand | **Not confirmed yet** |
-| An interactive terminal session | | **Not confirmed yet** |
+| An interactive terminal, by hand: switch with an instruction, Codex in its own window, a second switch (alpha.5) | Live models | Worked, same Codex thread |
 | Claude and Codex both out of usage | Simulated only | **Not seen live** |
 | A handoff at a genuine limit, as it happens | | **Not done yet** |
 
