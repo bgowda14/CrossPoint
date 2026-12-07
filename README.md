@@ -53,7 +53,7 @@ In one real conversation, a later switch read 9,374 tokens as new out of 99,614.
 You need macOS 14 or later, [Claude Code](https://code.claude.com/docs/en/setup) 2.1.300 or later and the [Codex CLI](https://developers.openai.com/codex/cli), each signed in with your own plan.
 
 ```bash
-claude plugin marketplace add https://github.com/bgowda14/CrossPoint/releases/latest/download/marketplace.json
+claude plugin marketplace add bgowda14/CrossPoint
 claude plugin install crosspoint@crosspoint
 ```
 

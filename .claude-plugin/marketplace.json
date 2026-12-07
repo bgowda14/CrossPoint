@@ -1,0 +1,18 @@
+{
+  "name": "crosspoint",
+  "description": "CrossPoint: switch agents, keep your context",
+  "owner": {
+    "name": "Bharath Gowda"
+  },
+  "plugins": [
+    {
+      "name": "crosspoint",
+      "description": "Move a conversation between Claude Code and Codex, by hand or at a usage limit, and come back with everything that happened",
+      "source": {
+        "source": "archive",
+        "url": "https://github.com/bgowda14/CrossPoint/releases/download/v0.1.0-alpha.5/crosspoint-plugin-0.1.0-alpha.5.zip",
+        "sha256": "8a17c30d4cff9b46adf573b6ac7b4fc92034cadc7e5e3856c83060d03e781e80"
+      }
+    }
+  ]
+}

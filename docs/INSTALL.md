@@ -12,7 +12,7 @@ You do not clone anything, compile anything or set up a service.
 ## Install
 
 ```
-claude plugin marketplace add https://github.com/bgowda14/CrossPoint/releases/latest/download/marketplace.json
+claude plugin marketplace add bgowda14/CrossPoint
 claude plugin install crosspoint@crosspoint
 ```
 

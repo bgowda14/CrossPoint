@@ -4,6 +4,7 @@
 #   dist/crosspoint/                 the plugin folder (claude --plugin-dir dist/crosspoint)
 #   dist/crosspoint-plugin-V.zip     the plugin as one small download
 #   dist/marketplace.json        for BASE_URL: installs that zip, checked against its SHA-256 (no repository clone)
+# At a release, upload the zip, then copy dist/marketplace.json to .claude-plugin/marketplace.json and push: that file is what users add.
 #   dist/local-marketplace/      the same plugin as a folder marketplace, for testing an install on this Mac
 set -euo pipefail
 cd "$(dirname "$0")/.."

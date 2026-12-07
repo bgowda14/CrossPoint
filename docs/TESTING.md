@@ -15,7 +15,7 @@ mkdir -p ~/crosspoint-trial && cd ~/crosspoint-trial && git init
 Both use the same plugins, so this is one install. In a terminal:
 
 ```
-claude plugin marketplace add https://github.com/bgowda14/CrossPoint/releases/latest/download/marketplace.json
+claude plugin marketplace add bgowda14/CrossPoint
 claude plugin install crosspoint@crosspoint
 ```
 
