@@ -1,0 +1,110 @@
+{
+  "description": "CrossPoint: answers its commands, sees usage limits, keeps one writer per project, brings Codex's progress back",
+  "hooks": {
+    "StopFailure": [
+      {
+        "matcher": "rate_limit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/crosspoint",
+            "args": [
+              "hook",
+              "stop-failure"
+            ],
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/crosspoint",
+            "args": [
+              "hook",
+              "wait"
+            ],
+            "asyncRewake": true,
+            "timeout": 691200
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/crosspoint",
+            "args": [
+              "hook",
+              "session-start"
+            ],
+            "timeout": 40
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/crosspoint",
+            "args": [
+              "hook",
+              "user-prompt-submit"
+            ],
+            "timeout": 40
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "matcher": "^crosspoint:",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/crosspoint",
+            "args": [
+              "hook",
+              "command"
+            ],
+            "timeout": 60,
+            "statusMessage": "CrossPoint"
+          }
+        ]
+      },
+      {
+        "matcher": "^crosspoint:simulate$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/crosspoint",
+            "args": [
+              "hook",
+              "wait"
+            ],
+            "asyncRewake": true,
+            "timeout": 691200
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(?!(?:Read|Glob|Grep|LS|NotebookRead|WebFetch|WebSearch|TodoWrite|ToolSearch|AskUserQuestion|ExitPlanMode|BashOutput|TaskOutput)$)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/libexec/crosspoint",
+            "args": [
+              "hook",
+              "pre-tool-use"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

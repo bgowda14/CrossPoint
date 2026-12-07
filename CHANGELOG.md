@@ -1,0 +1,18 @@
+# Changelog
+
+CrossPoint is in alpha. Nothing has been released publicly yet.
+
+## 0.1.0-alpha.4
+- An open Claude conversation continues by itself after the reset, also when Codex ran out too.
+
+## 0.1.0-alpha.3
+- Stays in the same Codex conversation while the Codex app has it open, within the permissions you agreed to. Codex keeps its cache.
+- New setting `--full-access-in-app`.
+
+## 0.1.0-alpha.2
+- When the Codex app holds the conversation, work continues in a full copy instead of failing.
+
+## 0.1.0-alpha.1
+- Switch a conversation from Claude Code to Codex and back, with messages, images, files and instructions.
+- Automatic fallback at a confirmed usage limit, and return to the original conversation.
+- `status`, `doctor`, `simulate`, clean uninstall.

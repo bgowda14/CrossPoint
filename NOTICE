@@ -1,0 +1,10 @@
+CrossPoint
+Copyright 2026 Bharath Gowda
+
+Licensed under the Apache License, Version 2.0.
+
+The program uses only Apple's system libraries, including the system SQLite. No third-party code is included.
+The lettering in the logo is drawn from the Inter typeface (Copyright The Inter Project Authors, SIL Open Font License 1.1).
+
+Claude and Claude Code are products of Anthropic. Codex and ChatGPT are products of OpenAI. This project is
+independent and is not affiliated with, endorsed by or supported by either company.

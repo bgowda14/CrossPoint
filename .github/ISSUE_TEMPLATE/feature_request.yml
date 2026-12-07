@@ -1,0 +1,10 @@
+name: Idea
+description: Suggest a change
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: The scope is fixed during the alpha (Claude Code and Codex on macOS). Ideas are still welcome.
+  - type: textarea
+    attributes: {label: What would you like to do, and what stops you today?}
+    validations: {required: true}

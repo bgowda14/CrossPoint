@@ -1,0 +1,12 @@
+Build a small tip-splitting app in this folder (Python 3 standard library only).
+
+Requirements:
+R1. tipcalc/core.py: split_bill(total, people, tip_pct) returns what each person pays, rounded UP to the next cent.
+R2. split_bill raises ValueError if people < 1, total < 0 or tip_pct < 0.
+R3. `python3 -m tipcalc 100 4 15` prints exactly: Each pays $28.75
+R4. web/index.html: a single static page that matches the attached UI reference image exactly (title text, the three labelled inputs, the button label, the button colour and its corner radius as shown in the image). It computes the share in the browser.
+R5. tests/test_core.py using unittest covering R1-R3; `python3 -m unittest discover -s tests` must pass.
+
+Design decision: keep money as Decimal internally, never float.
+
+Do all requirements in order R1 to R5.

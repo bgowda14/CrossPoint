@@ -1,0 +1,17 @@
+name: Bug report
+description: Something did not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Remove project names and paths you don't want to share. Never attach files from `~/.crosspoint/tasks`, they contain your conversation.
+  - type: textarea
+    attributes: {label: What happened, and what did you expect?}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: Output of /crosspoint:doctor and /crosspoint:status, render: text}
+  - type: input
+    attributes: {label: "Versions: macOS, claude --version, codex --version"}
+    validations: {required: true}
+  - type: dropdown
+    attributes: {label: Where were you working?, options: [Claude Desktop, Terminal, Codex app]}
