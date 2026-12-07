@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 V=$(python3 -c 'import json; print(json.load(open("plugin/.claude-plugin/plugin.json"))["version"])')
 grep -q "current = \"$V\"" Sources/CrossPointKit/Support.swift || { echo "plugin.json and CrossPointVersion differ"; exit 1; }
-BASE="${1:-https://github.com/bgowda14/crosspoint/releases/download/v$V}"
+BASE="${1:-https://github.com/bgowda14/CrossPoint/releases/download/v$V}"
 rm -rf dist; mkdir -p dist/crosspoint/libexec
 for A in arm64 x86_64; do
   swift build -c release --triple "$A-apple-macosx14.0" --scratch-path ".build/$A" -Xswiftc -gnone -Xswiftc -file-prefix-map -Xswiftc "$PWD=." 2>&1 | tail -1

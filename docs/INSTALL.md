@@ -14,7 +14,7 @@ You do not clone anything, compile anything or set up a service.
 Public release (not published yet):
 
 ```
-claude plugin marketplace add https://github.com/bgowda14/crosspoint/releases/latest/download/marketplace.json
+claude plugin marketplace add https://github.com/bgowda14/CrossPoint/releases/latest/download/marketplace.json
 claude plugin install crosspoint@crosspoint
 ```
 

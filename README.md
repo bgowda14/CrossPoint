@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bgowda14/crosspoint/actions/workflows/ci.yml"><img src="https://github.com/bgowda14/crosspoint/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/bgowda14/CrossPoint/actions/workflows/ci.yml"><img src="https://github.com/bgowda14/CrossPoint/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/status-alpha-8577C2" alt="Status: alpha">
   <img src="https://img.shields.io/badge/macOS-14%2B-2B2F33?logo=apple&logoColor=white" alt="macOS 14 or later">
   <img src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white" alt="Swift 6">
@@ -55,7 +55,7 @@ You need macOS 14 or later, [Claude Code](https://code.claude.com/docs/en/setup)
 > These two lines work from the first release, which is not out yet. Until then see [installing](docs/INSTALL.md).
 
 ```bash
-claude plugin marketplace add https://github.com/bgowda14/crosspoint/releases/latest/download/marketplace.json
+claude plugin marketplace add https://github.com/bgowda14/CrossPoint/releases/latest/download/marketplace.json
 claude plugin install crosspoint@crosspoint
 ```
 
