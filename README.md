@@ -142,11 +142,12 @@ Apart from that short "Ready" call, it makes no model call of its own. It stores
 | Rules, switching, recovery, ownership, billing refusal (alpha.5) | Simulated, with a fake Codex | 72 passed, 1 opt-in skipped |
 | Switching by hand, both ways, with instructions given directly to Codex (alpha.1) | Live models | 14 of 14 checks |
 | An open conversation: switch, return, fallback, return with nobody typing (alpha.4) | Live models, simulated limit | 15 of 15 checks |
-| Waking an idle Claude conversation after the reset (alpha.5). Not yet tried in Claude Desktop's window | Claude Code itself, simulated provider and limit | 5 of 5 checks |
+| Waking an idle Claude conversation after the reset (alpha.5) | Claude Code itself, simulated provider and limit | 5 of 5 checks |
 | Staying in a conversation the Codex app has open (alpha.3) | Live models and the real app, simulated limit | 14 of 14 checks |
 | Automatic round trip with CrossPoint killed halfway (alpha.1) | Live models, simulated refusal | 10 of 10 checks |
 | Recognising limits (alpha.1) | 19 genuine past limits, replayed | 19 of 19, 35 other errors ignored |
-| Claude Desktop, by hand: switch, return, fallback | Live models, simulated limit | Worked |
+| Claude Desktop, by hand: switch, return, fallback (alpha.1 to 4) | Live models, simulated limit | Worked |
+| Claude Desktop, hands off: Codex takes over, Claude wakes after the reset and carries on (alpha.5) | Live models, simulated limit | Worked |
 | An interactive terminal, by hand: switch with an instruction, Codex in its own window, a second switch (alpha.5) | Live models | Worked, same Codex thread |
 | Claude and Codex both out of usage: waits, then whoever is back first continues (alpha.5) | Simulated | Passed |
 
