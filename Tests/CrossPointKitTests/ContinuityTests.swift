@@ -957,3 +957,25 @@ extension ContinuityTests {
         for _ in 0..<50 where try store.openContinuityTask(project: root)!.owner != .none { try await Task.sleep(for: .milliseconds(100)) }
     }
 }
+
+/// A tester with only the Claude and Codex desktop apps (7 December 2026).
+extension ContinuityTests {
+    func testCodexIsFoundInsideTheAppWhateverItsFileIsCalled() throws {
+        let app = tmp.appendingPathComponent("ChatGPT.app"), bin = app.appendingPathComponent("Contents/Resources/codex-cli/bin")
+        XCTAssertNil(ProcessRunner.appCodex([app]))
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let codex = bin.appendingPathComponent("codex")
+        try Data("#!/bin/sh\n".utf8).write(to: codex); try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: codex.path)
+        XCTAssertEqual(ProcessRunner.appCodex([app])?.path, codex.path)
+    }
+
+    func testDesktopUsersAreNotToldTheyAreSignedOut() async throws {
+        SubscriptionGuard.forget()
+        let before = SubscriptionGuard.statusRunner
+        defer { SubscriptionGuard.statusRunner = before; SubscriptionGuard.forget() }
+        SubscriptionGuard.statusRunner = { p in p == .claude ? "{\"loggedIn\": false}" : "Logged in using ChatGPT" }
+        let desktop = await Commands.signIns(entrypoint: "claude-desktop")[0], terminal = await Commands.signIns(entrypoint: "cli")[0]
+        XCTAssertNil(desktop.1, desktop.2)
+        if ProcessRunner.find("claude") != nil { XCTAssertEqual(terminal.1, false, terminal.2) }
+    }
+}

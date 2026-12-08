@@ -1,7 +1,7 @@
 {
   "name": "crosspoint",
   "displayName": "CrossPoint",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "description": "Switch agents. Keep your context. Move a conversation between Claude Code and Codex whenever you like, or automatically at a usage limit, and come back with everything that happened. Uses only your own subscriptions.",
   "author": {
     "name": "Bharath Gowda"

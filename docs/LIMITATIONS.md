@@ -29,4 +29,5 @@
 - `--claude-model` applies to sessions CrossPoint resumes. The model of an open conversation is whatever you choose with `/model`.
 - If you sign in to Claude only through the `CLAUDE_CODE_OAUTH_TOKEN` variable, the background job cannot resume Claude.
 - Another program called `crosspoint` exists on npm. If you have it, CrossPoint leaves that command alone; use `~/.crosspoint/bin/crosspoint`.
+- The Codex app updates the `codex` inside it on its own schedule, sometimes to a pre-release. `/crosspoint:doctor` shows which program CrossPoint uses.
 - The `codex://threads/…` link is not documented by OpenAI. `codex resume <thread>` always works.

@@ -2,6 +2,13 @@
 
 CrossPoint is in alpha. 0.1.0-alpha.5 is the first public release; earlier ones were tested privately.
 
+## 0.1.0-alpha.6
+From the first install on a Mac that had only the Claude and Codex desktop apps:
+- The `codex` inside the Codex app is found. `setup --codex-path` chooses another.
+- Claude Desktop users are no longer told they are signed out because the Claude command-line tool is not signed in.
+- Setup explains the macOS "background item added" notice.
+- Also looks in the pnpm, mise, asdf and fnm folders.
+
 ## 0.1.0-alpha.5
 - Claude in a terminal: `switch codex` and `open` start Codex in a new terminal window. No Codex app needed.
 - Codex is no longer opened while it is still working in the background, which showed "open in another app".

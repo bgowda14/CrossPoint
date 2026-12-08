@@ -4,8 +4,8 @@
 
 - macOS 14 or later, Apple silicon or Intel.
 - Claude Code 2.1.300 or later, signed in with your plan: `claude auth login`
-- Codex CLI, signed in with your ChatGPT plan: `codex login`
-- Optional: the Codex app, to continue there. Claude Desktop uses the same plugins as the terminal, so one install serves both.
+- Codex CLI or the Codex app, signed in with your ChatGPT plan. CrossPoint looks for an installed `codex` first, then inside the app. To choose one: `/crosspoint:setup --codex-path /path/to/codex` (`default` undoes it).
+- Git (`git --version`). Claude Desktop uses the same plugins as the terminal, so one install serves both.
 
 You do not clone anything, compile anything or set up a service.
 
@@ -15,6 +15,16 @@ You do not clone anything, compile anything or set up a service.
 claude plugin marketplace add bgowda14/CrossPoint
 claude plugin install crosspoint@crosspoint
 ```
+
+Without a `claude` command (Claude Desktop only), use the copy inside the app. This location is not a documented interface and may change:
+
+```
+CLAUDE="$(find "$HOME/Library/Application Support/Claude/claude-code" -type f -name claude -perm +111 | sort -V | tail -1)"
+"$CLAUDE" plugin marketplace add bgowda14/CrossPoint
+"$CLAUDE" plugin install crosspoint@crosspoint
+```
+
+Do not add folders to `PATH` through Claude's `env` setting to help CrossPoint: it does not reach plugin hooks.
 
 The program is not notarized by Apple. Install it with the two lines above rather than downloading the file with a browser, which makes macOS block it.
 

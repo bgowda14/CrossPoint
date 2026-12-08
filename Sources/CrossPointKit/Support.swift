@@ -1,6 +1,7 @@
+import CoreServices
 import Foundation
 
-public enum CrossPointVersion { public static let current = "0.1.0-alpha.5" }
+public enum CrossPointVersion { public static let current = "0.1.0-alpha.6" }
 
 /// The two agents this product moves work between.
 public enum AIProvider: String, Codable, CaseIterable, Sendable {
@@ -67,7 +68,8 @@ public struct ProcessOutput: Sendable {
 /// Runs a command-line tool and collects what it prints. Every child gets a cleaned environment (Billing.swift).
 public enum ProcessRunner {
     /// Places CLIs usually live: background jobs and Desktop start with a minimal PATH.
-    static let extraPaths = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.volta/bin"]
+    static let extraPaths = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.volta/bin",
+                             "~/Library/pnpm", "~/.local/share/mise/shims", "~/.asdf/shims", "~/.local/share/fnm/aliases/default/bin"]
 
     /// The newest Node installed with nvm, which only shell profiles add to PATH.
     static var nvmPath: [String] {
@@ -78,7 +80,30 @@ public enum ProcessRunner {
     }
     static var addedPaths: [String] { extraPaths.map { Home.expand($0) } + nvmPath }
 
+    /// The `codex` inside the Codex app, wherever macOS says that app is (its file may be called ChatGPT.app).
+    static func appCodex(_ apps: [URL]? = nil) -> URL? {
+        let known = (LSCopyApplicationURLsForBundleIdentifier("com.openai.codex" as CFString, nil)?.takeRetainedValue() as? [URL] ?? [])
+            + ["/Applications/ChatGPT.app", "/Applications/Codex.app", "~/Applications/ChatGPT.app", "~/Applications/Codex.app"].map { URL(fileURLWithPath: Home.expand($0)) }
+        for app in apps ?? known {
+            for inside in ["Contents/Resources/codex-cli/bin/codex", "Contents/Resources/codex"] {
+                let p = app.appendingPathComponent(inside)
+                var folder: ObjCBool = false
+                if FileManager.default.fileExists(atPath: p.path, isDirectory: &folder), !folder.boolValue, FileManager.default.isExecutableFile(atPath: p.path) { return p }
+            }
+        }
+        return nil
+    }
+
+    /// A program by name. For `codex`: what the owner chose, then an installed command-line tool, then the one in the app.
     public static func find(_ name: String) -> URL? {
+        if name == "codex" {
+            let chosen = [ProcessInfo.processInfo.environment["CROSSPOINT_CODEX"], ContinuityConfig.load().codexPath].compactMap { $0 }
+            if let c = chosen.first(where: { FileManager.default.isExecutableFile(atPath: Home.expand($0)) }) { return URL(fileURLWithPath: Home.expand(c)) }
+        }
+        return onPath(name) ?? (name == "codex" ? appCodex() : nil)
+    }
+
+    static func onPath(_ name: String) -> URL? {
         let env = ProcessInfo.processInfo.environment["PATH"] ?? ""
         for d in env.split(separator: ":").map(String.init) + addedPaths {
             let p = URL(fileURLWithPath: d).appendingPathComponent(name)

@@ -65,6 +65,8 @@ public struct ContinuityProject: Codable, Sendable, Equatable {
 /// `~/.crosspoint/config.json`: the allowlist. Personal (paths), never committed.
 public struct ContinuityConfig: Codable, Sendable, Equatable {
     public var projects: [ContinuityProject] = []
+    /// Where `codex` is, when the owner had to say (`setup --codex-path`).
+    public var codexPath: String?
     public init(projects: [ContinuityProject] = []) { self.projects = projects }
 
     public static var file: URL { Home.config }
@@ -136,7 +138,9 @@ public enum ContinuityError: Error, LocalizedError, Equatable {
         case .handoff(let m): "Handoff failed: \(m)"
         case .codex(let m): "Codex: \(m)"
         case .store(let m): "CrossPoint's records: \(m)"
-        case .missing(let p): "the \(p.displayName) command-line tool is not installed (\(p.installHint))"
+        case .missing(let p): p == .codex
+            ? "CrossPoint could not find the codex program. It looked on your PATH, in the usual install folders and inside the Codex app. Install the Codex CLI (\(p.installHint)), or say where it is: /crosspoint:setup --codex-path /path/to/codex"
+            : "the \(p.displayName) command-line tool is not installed (\(p.installHint))"
         }
     }
 }

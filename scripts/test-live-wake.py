@@ -8,7 +8,7 @@ if "--live" not in sys.argv: sys.exit("Refusing: pass --live to spend a small am
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); home = os.path.expanduser("~")
 run = time.strftime("wake-%Y%m%d-%H%M%S"); box = home + "/crosspoint-sandbox"; P, S = f"{box}/{run}", f"{box}/.state-{run}"
 os.makedirs(P); os.makedirs(S, 0o700); plugin = ["--plugin-dir", here + "/dist/crosspoint"]
-env = {k: os.environ[k] for k in ("HOME", "PATH", "USER")} | {"LANG": "en_US.UTF-8", "CROSSPOINT_HOME": S, "CROSSPOINT_NO_NOTIFICATIONS": "1"}
+env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "CROSSPOINT_CODEX") if k in os.environ} | {"LANG": "en_US.UTF-8", "CROSSPOINT_HOME": S, "CROSSPOINT_NO_NOTIFICATIONS": "1"}
 sh = lambda *a: subprocess.run(a, cwd=P, env=env, text=True, capture_output=True, stdin=subprocess.DEVNULL).stdout
 open(P + "/README.md", "w").write("# test\n"); sh("git", "init", "-q"); sh("git", "add", "-A"); sh("git", "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-qm", "base")
 fails = 0

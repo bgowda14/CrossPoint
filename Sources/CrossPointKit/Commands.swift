@@ -175,17 +175,26 @@ public enum Commands {
     // MARK: setup
 
     /// How each tool is signed in, asked from the tool itself (no model call, no token read).
-    static func signIns() async -> [(AIProvider, Bool, String)] {
-        func check(_ p: AIProvider) async -> (AIProvider, Bool, String) {
-            guard ProcessRunner.find(p.rawValue) != nil else { return (p, false, "\(p.displayName): not installed. See \(p.installHint)") }
+    /// `ok` is nil for something worth knowing that stops nothing: Claude's own command-line tool when you use the desktop app.
+    static func signIns(entrypoint: String? = ProcessInfo.processInfo.environment["CLAUDE_CODE_ENTRYPOINT"]) async -> [(AIProvider, Bool?, String)] {
+        let desktop = entrypoint == "claude-desktop"
+        let enough = "Claude: you are using it in the desktop app. Its command-line tool is not signed in separately, which only matters for resuming `claude -p` sessions. Switching and automatic handoff work without it"
+        func check(_ p: AIProvider) async -> (AIProvider, Bool?, String) {
+            guard ProcessRunner.find(p.rawValue) != nil else {
+                if p == .claude, desktop { return (p, nil, enough) }
+                return (p, false, p == .codex ? "Codex: \(ContinuityError.missing(p).localizedDescription)" : "Claude: not installed. See \(p.installHint)")
+            }
             do { try await SubscriptionGuard.confirm(p); return (p, true, "\(p.displayName): signed in with your subscription") }
             catch let e as BillingRefused {
+                if p == .claude, desktop, e.mode == .signedOut { return (p, nil, enough) }
                 return (p, false, "\(p.displayName): " + (e.mode == .signedOut ? "signed out. In a terminal, run: \(p.loginCommand)" : e.mode == .metered ? "uses paid API billing (\(e.detail)). CrossPoint will not run it. Sign in with your plan: \(p.loginCommand)" : "could not confirm a subscription (\(e.detail))"))
             } catch { return (p, false, "\(p.displayName): \(error.localizedDescription)") }
         }
         async let c = check(.claude), x = check(.codex)
         return await [c, x]
     }
+
+    static func mark(_ ok: Bool?) -> String { ok == true ? "✓" : ok == false ? "✗" : "•" }
 
     static func setup(_ args: inout [String], _ ctx: Context) async throws -> String {
         func choice(_ flag: String, _ allowed: [String]) throws -> String? {
@@ -197,6 +206,19 @@ public enum Commands {
         let ret = try choice("--return", ContinuityReturnPolicy.allCases.map(\.rawValue)), prefer = try choice("--prefer", AIProvider.allCases.map(\.rawValue))
         let full = try choice("--full-access-in-app", ["on", "off"]), line = try choice("--statusline", ["on", "off"]), service = try choice("--service", ["on", "off"])
         let claudeModel = try take("--claude-model", &args), codexModel = try take("--codex-model", &args)
+        let codexPath = try take("--codex-path", &args)
+        // Choosing which program runs as Codex is the owner's own act too.
+        if codexPath != nil, !ctx.fromClaudeCode, ProcessInfo.processInfo.environment["CLAUDECODE"] != nil {
+            throw ContinuityError.notAllowed("an agent cannot choose this for you. Type it yourself: /crosspoint:setup --codex-path /path/to/codex")
+        }
+        if let codexPath {
+            let full = Home.expand(codexPath)
+            var folder: ObjCBool = false
+            guard codexPath == "default" || (full.hasPrefix("/") && FileManager.default.fileExists(atPath: full, isDirectory: &folder) && !folder.boolValue && FileManager.default.isExecutableFile(atPath: full)) else {
+                throw ContinuityError.notAllowed("\(codexPath) is not a program. Give the full path of the codex file, or default")
+            }
+            var c = ContinuityConfig.load(); c.codexPath = codexPath == "default" ? nil : full; try c.save()
+        }
         for m in [claudeModel, codexModel].compactMap({ $0 }) where m.range(of: #"^[A-Za-z0-9][A-Za-z0-9._:\[\]-]*$"#, options: .regularExpression) == nil {
             throw ContinuityError.notAllowed("\(m) does not look like a model name")
         }
@@ -217,7 +239,7 @@ public enum Commands {
         try { var probe = ContinuityConfig(); try probe.authorize(p) }()   // refuses home and /
 
         let signs = await signIns()
-        let found = signs.map { "  \($0.1 ? "✓" : "✗") \($0.2)" }.joined(separator: "\n")
+        let found = signs.map { "  \(mark($0.1)) \($0.2)" }.joined(separator: "\n")
         let me = ctx.fromClaudeCode ? "/crosspoint:setup" : "crosspoint setup"
         if existing == nil && share == nil {
             return """
@@ -232,7 +254,8 @@ public enum Commands {
               own ChatGPT plan. When you come back, what happened in Codex goes to Claude.
 
             What CrossPoint adds: a background job that checks reset times once a minute (no model calls), a status line for this
-            project (your own line is kept), and a folder for its records, ~/.crosspoint.
+            project (your own line is kept), and a folder for its records, ~/.crosspoint. macOS may say that a background item
+            was added: that is this job. Turning it off stops the automatic return.
 
             To agree and turn it on:        \(me) --share codex
             To set it up without sharing:   \(me) --share none
@@ -276,7 +299,7 @@ public enum Commands {
           Back to Claude: \(how[p.effectiveReturn]!)\(p.preferred == .codex ? " (you prefer Codex)" : "")
           Models: Claude \(p.claudeModel ?? "as in the session"), Codex \(p.codexModel ?? "your Codex default")
           Background job: \(service == "off" ? "not installed" : "running")
-        \(signs.allSatisfy(\.1) ? "" : "\n  Fix the ✗ above, then handoffs can run.\n")
+        \(signs.contains { $0.1 == false } ? "\n  Fix the ✗ above, then handoffs can run.\n" : "")
         \(ctx.fromClaudeCode ? "/crosspoint:switch codex moves this conversation to Codex. /crosspoint:status shows who is working. /crosspoint:doctor checks everything." : "In Claude Code: /crosspoint:status and /crosspoint:doctor. Restart sessions that were already open.")
         """
     }
@@ -461,7 +484,8 @@ public enum Commands {
         line(risks.isEmpty ? true : nil, risks.isEmpty ? "No API-key variables here" : "API-key variables are set here (\(risks.joined(separator: ", "))). CrossPoint removes them from everything it starts")
         SubscriptionGuard.forget()
         for (_, ok, text) in await signIns() { line(ok, text) }
-        if ProcessRunner.find("codex") != nil {
+        if let codex = ProcessRunner.find("codex") {
+            line(nil, "Codex program: \(codex.path)")
             do {
                 let s = try CodexAppServer(folder: FileManager.default.temporaryDirectory); defer { s.close() }
                 try await s.initialize()
