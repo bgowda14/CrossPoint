@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws assets/banner.png (top of the README) and assets/social.png (shown when the repository is shared). Needs Pillow."""
+"""Draws assets/social.png (shown when the repository is shared). Needs Pillow. The README banner is assets/banner.jpg."""
 import os
 from PIL import Image, ImageDraw, ImageFont
 S, ROOT = 2, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,5 +19,4 @@ def card(name, W, H, scale, lines, radius=0):
     (im.resize((W * scale, H * scale), Image.LANCZOS)).save(out, optimize=True); print(out)
 
 words = [(190, "CrossPoint", 92, "#FFFFFF", 1), (275, "Switch agents. Keep your context.", 38, "#C7B8FF", 0)]
-card("banner.png", 1280, 460, 2, words + [(335, "Claude Code and Codex, switching automatically at a usage limit", 26, "#FFB08F", 0)], radius=28)
 card("social.png", 1280, 640, 1, words + [(360, "Claude Code and Codex, switching automatically at a usage limit", 26, "#FFB08F", 0)])
