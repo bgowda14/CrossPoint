@@ -979,3 +979,26 @@ extension ContinuityTests {
         if ProcessRunner.find("claude") != nil { XCTAssertEqual(terminal.1, false, terminal.2) }
     }
 }
+
+extension ContinuityTests {
+    func testSignedOutCodexAsksAndLoginOpensCodexOwnSignIn() async throws {
+        SubscriptionGuard.forget()
+        SubscriptionGuard.statusRunner = { p in p == .claude ? #"{"loggedIn":true,"authMethod":"claude.ai"}"# : "Not logged in" }
+        let opened = Opened()
+        let (said, log) = try await terminal("codex go on", "claude-desktop", opened)
+        XCTAssertTrue(said.contains("Nothing moved yet"), said); XCTAssertTrue(said.contains("/crosspoint:login"), said)
+        XCTAssertNil(try store.openContinuityTask(project: root), "nothing recorded")
+        XCTAssertTrue(FakeCodex.requests(log).isEmpty, "Codex was not started")
+
+        var ctx = Commands.Context(cwd: root, fromClaudeCode: true)
+        ctx.launch = { target in opened.scripts.append((try? String(contentsOfFile: target, encoding: .utf8)) ?? ""); return true }
+        let (text, code) = await Commands.login(ctx, codex: URL(fileURLWithPath: "/Apps/My Codex/codex"))
+        XCTAssertEqual(code, 0); XCTAssertTrue(text.contains("new terminal window"), text)
+        let script = try XCTUnwrap(opened.scripts.last)
+        XCTAssertTrue(script.contains("'/Apps/My Codex/codex' -c 'forced_login_method=\"chatgpt\"' login"), script)
+        XCTAssertTrue(script.contains("OPENAI_API_KEY"), "signing in with the plan, not a key")
+
+        let (missing, failed) = await Commands.login(ctx, codex: nil)
+        XCTAssertEqual(failed, 1); XCTAssertTrue(missing.contains("never installs"), missing)
+    }
+}

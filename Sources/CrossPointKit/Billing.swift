@@ -74,6 +74,8 @@ public struct BillingRefused: Error, LocalizedError, Sendable, Equatable {
         switch mode {
         case .metered:
             return "CrossPoint stopped: \(provider.displayName) is set up to use paid API billing (\(detail)). CrossPoint only runs on your subscription. Sign in with your plan (\(provider.loginCommand)) and remove the API key from the CLI's settings."
+        case .signedOut where provider == .codex:
+            return "CrossPoint stopped: Codex is signed out. Type /crosspoint:login to sign in with your ChatGPT plan."
         case .signedOut:
             return "CrossPoint stopped: \(provider.displayName) is signed out. Run `\(provider.loginCommand)` and sign in with your plan."
         case .unknown, .subscription:

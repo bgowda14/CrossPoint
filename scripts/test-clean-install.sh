@@ -40,7 +40,7 @@ check "nothing runs or is stored before setup" '[ ! -e "$H/.crosspoint" ] || [ -
 echo "== Setup"
 R="$(ask /crosspoint:setup)"
 check "setup explains and asks first, with no model call" '[ "$(echo "$R" | field num_turns)" = 0 ] && echo "$R" | grep -q "To agree and turn it on"'
-check "it detects both sign-ins (here: signed out)" 'echo "$R" | grep -q "Claude: signed out" && echo "$R" | grep -q "Codex: signed out"'
+check "it detects both sign-ins (here: signed out)" 'echo "$R" | grep -q "Claude: signed out" && echo "$R" | grep -q "not signed in to Codex" && echo "$R" | grep -q "crosspoint:login"'
 check "asking authorizes nothing" '[ ! -e "$V/config.json" ]'
 AGENT=$(cd "$P" && "${CLEAN[@]}" CLAUDECODE=1 "$HERE/dist/crosspoint/libexec/crosspoint" setup --share codex 2>&1)
 check "an agent cannot consent for the user" 'echo "$AGENT" | grep -q "cannot agree" && [ ! -e "$V/config.json" ]'

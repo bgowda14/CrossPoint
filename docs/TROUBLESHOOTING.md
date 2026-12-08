@@ -13,6 +13,7 @@ Start with `/crosspoint:doctor`. It checks the sign-ins, the plugin, the backgro
 | "Codex is at its own limit" | Claude keeps the work. `/crosspoint:status` shows when Codex resets |
 | "Codex is still working on its turn" | Wait, or stop it in Codex. `/crosspoint:switch claude --now` continues anyway |
 | "another Claude conversation is with Codex" | Continue that one, or type `/crosspoint:switch claude --now` to leave it as it is |
+| "You are not signed in to Codex" | Type `/crosspoint:login` and sign in with your ChatGPT account in the window that opens |
 | "could not find the codex program" | Install the Codex CLI or app. If it is somewhere unusual: `/crosspoint:setup --codex-path /path/to/codex` |
 | "uses paid API billing" | That tool is signed in with an API key. Sign in with your plan: `claude auth login` or `codex login` |
 | The Codex app opens but not the conversation | Use `codex resume <thread>`; `/crosspoint:status` shows the id |

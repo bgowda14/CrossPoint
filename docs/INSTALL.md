@@ -28,6 +28,8 @@ Do not add folders to `PATH` through Claude's `env` setting to help CrossPoint: 
 
 The program is not notarized by Apple. Install it with the two lines above rather than downloading the file with a browser, which makes macOS block it.
 
+If you are not signed in to Codex yet, type `/crosspoint:login`: Codex's own sign-in opens in a new terminal window.
+
 Open a **new** Claude Code conversation afterwards. Conversations that were already open do not have the plugin.
 
 ## Turn it on for a project

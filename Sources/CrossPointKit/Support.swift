@@ -1,7 +1,7 @@
 import CoreServices
 import Foundation
 
-public enum CrossPointVersion { public static let current = "0.1.0-alpha.6" }
+public enum CrossPointVersion { public static let current = "0.1.0-alpha.7" }
 
 /// The two agents this product moves work between.
 public enum AIProvider: String, Codable, CaseIterable, Sendable {

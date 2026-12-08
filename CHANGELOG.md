@@ -2,6 +2,10 @@
 
 CrossPoint is in alpha. 0.1.0-alpha.5 is the first public release; earlier ones were tested privately.
 
+## 0.1.0-alpha.7
+- Not signed in to Codex: CrossPoint asks, and `/crosspoint:login` opens Codex's own sign-in in a new terminal window. Nothing moves until you are signed in.
+- When Codex is not found, the message suggests the Codex app as well as the command-line tool.
+
 ## 0.1.0-alpha.6
 From the first install on a Mac that had only the Claude and Codex desktop apps:
 - The `codex` inside the Codex app is found. `setup --codex-path` chooses another.

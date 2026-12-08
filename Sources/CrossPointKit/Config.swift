@@ -139,7 +139,7 @@ public enum ContinuityError: Error, LocalizedError, Equatable {
         case .codex(let m): "Codex: \(m)"
         case .store(let m): "CrossPoint's records: \(m)"
         case .missing(let p): p == .codex
-            ? "CrossPoint could not find the codex program. It looked on your PATH, in the usual install folders and inside the Codex app. Install the Codex CLI (\(p.installHint)), or say where it is: /crosspoint:setup --codex-path /path/to/codex"
+            ? "CrossPoint could not find the codex program. It looked on your PATH, in the usual install folders and inside the Codex app. Install the Codex app or the Codex CLI (\(p.installHint)), or say where it is: /crosspoint:setup --codex-path /path/to/codex"
             : "the \(p.displayName) command-line tool is not installed (\(p.installHint))"
         }
     }

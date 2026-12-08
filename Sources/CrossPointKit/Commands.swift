@@ -31,6 +31,7 @@ public enum Commands {
       /crosspoint:switch claude                bring it back (or just send a message in the Claude conversation)
                                                --now: do not wait for Codex's safe point
       /crosspoint:open                         open the Codex conversation
+      /crosspoint:login                        sign in to Codex (opens Codex's own sign-in in a terminal window)
       /crosspoint:status                       who has the work, how full each plan is, when it resets
       /crosspoint:setup                        turn it on for a project, or change its settings
       /crosspoint:doctor                       check everything
@@ -121,6 +122,7 @@ public enum Commands {
             case "simulate": return (try await simulate(args, ctx), 0)
             case "migrate": return (try await ContinuityInstaller.migrate() ?? "There is no earlier Vortex installation to move.", 0)
             case "open": return (try open(ctx), 0)
+            case "login": return await login(ctx)
             case "doctor": return await doctor()
             case "remove":
                 let path = folder(args, ctx)
@@ -187,11 +189,28 @@ public enum Commands {
             do { try await SubscriptionGuard.confirm(p); return (p, true, "\(p.displayName): signed in with your subscription") }
             catch let e as BillingRefused {
                 if p == .claude, desktop, e.mode == .signedOut { return (p, nil, enough) }
-                return (p, false, "\(p.displayName): " + (e.mode == .signedOut ? "signed out. In a terminal, run: \(p.loginCommand)" : e.mode == .metered ? "uses paid API billing (\(e.detail)). CrossPoint will not run it. Sign in with your plan: \(p.loginCommand)" : "could not confirm a subscription (\(e.detail))"))
+                return (p, false, "\(p.displayName): " + (e.mode == .signedOut ? (p == .codex ? signInQuestion : "signed out. In a terminal, run: \(p.loginCommand)") : e.mode == .metered ? "uses paid API billing (\(e.detail)). CrossPoint will not run it. Sign in with your plan: \(p.loginCommand)" : "could not confirm a subscription (\(e.detail))"))
             } catch { return (p, false, "\(p.displayName): \(error.localizedDescription)") }
         }
         async let c = check(.claude), x = check(.codex)
         return await [c, x]
+    }
+
+    static let signInQuestion = "You are not signed in to Codex. Do you want to sign in now? Type /crosspoint:login and Codex's own sign-in opens in a new terminal window."
+
+    /// `login`: opens Codex's own sign-in. Nothing is installed, and no password or token passes through CrossPoint.
+    static func login(_ ctx: Context, codex: URL? = ProcessRunner.find("codex")) async -> (String, Int32) {
+        guard let codex else {
+            return ("Codex is not on this Mac yet, so there is nothing to sign in to. Install one of these (CrossPoint never installs anything for you):\n  the Codex app, or\n  the Codex command-line tool: \(AIProvider.codex.installHint)\nThen type /crosspoint:login.", 1)
+        }
+        var replaces = ""
+        do { try await SubscriptionGuard.confirm(.codex); return ("Codex is already signed in with your plan. Type /crosspoint:switch codex to move this conversation there.", 0) }
+        catch let e as BillingRefused { if e.mode == .metered { replaces = "\nCodex is signed in with an API key now. Signing in with ChatGPT replaces that." } }
+        catch {}
+        guard CodexWindow.openLogin(codex: codex.path, launch: ctx.launch) else {
+            return ("A terminal window could not be opened. In a terminal, run:\n  \(CodexWindow.quoted(codex.path)) login" + replaces, 1)
+        }
+        return ("Codex's sign-in is opening in a new terminal window. Sign in with your ChatGPT account there and in the browser, then come back and type /crosspoint:switch codex." + replaces, 0)
     }
 
     static func mark(_ ok: Bool?) -> String { ok == true ? "✓" : ok == false ? "✗" : "•" }
@@ -341,6 +360,10 @@ public enum Commands {
         if to == .codex {
             let text = instruction(args, ctx)
             guard project.mayShareWithCodex else { throw ContinuityError.notAllowed("you have not agreed to share this project with Codex (setup --share codex)") }
+            // Signed out is something the owner can fix in a minute: ask, before anything is recorded or moved.
+            do { try await SubscriptionGuard.confirm(.codex) }
+            catch let e as BillingRefused where e.mode == .signedOut { return "Nothing moved yet. " + signInQuestion }
+            catch {}   // anything else is reported by the handoff itself
             var t: ContinuityTask
             if let open, open.owner != .claude {
                 if let s = ctx.session, s != open.claudeSession {

@@ -61,6 +61,7 @@ Run these commands in Claude Code:
 | `/crosspoint:switch codex <instruction>` | Transfer the conversation and start the requested work. |
 | `/crosspoint:switch claude` | Request a return to the original Claude conversation. |
 | `/crosspoint:open` | Open the transferred Codex conversation. |
+| `/crosspoint:login` | Sign in to Codex. Opens Codex's own sign-in in a new terminal window. |
 | `/crosspoint:status` | Show the current provider, available usage information and reset times. |
 | `/crosspoint:setup` | Authorize a project or change its settings. |
 | `/crosspoint:doctor` | Check the installation and provider authentication. |
@@ -134,10 +135,10 @@ Tests distinguish live model execution, simulated provider failures and replayed
 
 | Scenario | Evidence |
 | --- | --- |
-| Ownership, billing refusal, switching and recovery rules | 74 automated tests passed; one opt-in test skipped (alpha.6). |
+| Ownership, billing refusal, switching and recovery rules | 75 automated tests passed; one opt-in test skipped (alpha.7). |
 | Manual round trip, including instructions entered directly in Codex | 14 checks passed with live models (alpha.1). |
 | Open-session switching, fallback and unattended return | 15 checks passed with live models and a simulated limit (alpha.4). |
-| Idle Claude session wake after reset | Five checks passed using Claude Code and a simulated provider limit (alpha.6). |
+| Idle Claude session wake after reset | Five checks passed using Claude Code and a simulated provider limit (alpha.7). |
 | Reusing a thread open in the Codex app | 14 checks passed with live models, the native app and a simulated limit (alpha.3). |
 | Recovery after terminating CrossPoint mid-handoff | 10 checks passed with live models and a simulated refusal (alpha.1). |
 | Historical quota detection | 19 genuine past limits recognized; 35 other errors ignored in replay (alpha.1). |

@@ -37,6 +37,34 @@ enum CodexWindow {
         return launch(file.path)
     }
 
+    /// Codex's own sign-in, in a new terminal window. The owner signs in there and in the browser; CrossPoint sees none of it.
+    static func loginScript(codex: String) -> String {
+        let unset = Set(ProcessInfo.processInfo.environment.keys.filter(ChildEnvironment.isBlocked)).union(ChildEnvironment.billingNames)
+            .sorted().filter { $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") } }
+        return """
+        #!/bin/sh
+        rm -f -- "$0"
+        unset \(unset.joined(separator: " "))
+        export PATH="$PATH":\(quoted(ProcessRunner.addedPaths.joined(separator: ":")))
+        if \(quoted(codex)) -c \(quoted("forced_login_method=\"chatgpt\"")) login; then
+          echo; echo "Signed in. Close this window, then in Claude type: /crosspoint:switch codex"
+        else
+          echo; echo "Not signed in. Type /crosspoint:login in Claude to try again."
+        fi
+
+        """
+    }
+
+    static func openLogin(codex: String, launch: (String) -> Bool) -> Bool {
+        let dir = Home.url.appendingPathComponent("open"), file = dir.appendingPathComponent("codex-login.command")
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try Data(loginScript(codex: codex).utf8).write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        } catch { return false }
+        return launch(file.path)
+    }
+
     /// `/usr/bin/open` with a link or a file. Never during tests or rehearsals.
     static let launch: @Sendable (String) -> Bool = { target in
         guard !Home.underTests, ProcessInfo.processInfo.environment["CROSSPOINT_NO_NOTIFICATIONS"] == nil else { return false }
