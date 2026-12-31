@@ -49,6 +49,7 @@ public enum StatusView {
         let task = found.flatMap { f in (try? store?.openContinuityTask(project: f.root)) ?? nil }
         if let a = activity(task, now: now) { lines.append(a) }
         else if lines.isEmpty || lines[0].isEmpty { lines = ["Claude" + (limits(reading, now: now).map { " · " + $0 } ?? "")] }
+        if found != nil, let v = UpdateCheck.available(config: config) { lines.append("CrossPoint \(v) is available: /crosspoint:status") }
         return lines.joined(separator: "\n")
     }
 

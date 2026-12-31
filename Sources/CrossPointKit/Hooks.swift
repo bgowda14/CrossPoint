@@ -79,9 +79,10 @@ public struct ContinuityHooks: Sendable {
                 try? store.log(open.id, "handoff.skipped", ["why": "another Claude session in this folder also stopped", "error": error]); return
             }
             guard v.isUsageLimit else { return }
-            if let open { try? store.setState(open.id, .closed) }
+            if let open, (try? store.closeIfClaude(open.id)) != true { return }
             t = ContinuityTask(id: ContinuityTask.newId(), project: root, claudeSession: session, claudeTranscript: o["transcript_path"] as? String,
                                claudePermissionMode: o["permission_mode"] as? String, owner: .claude, state: .active, simulated: simulated, created: now(), updated: now())
+            if project.codexChat == "continue" { t.codexThread = (try? store.lastCodexThread(project: root)) ?? nil }
             do { try store.insert(t) } catch { return }
         }
         try? store.log(t.id, "claude.stop_failure", ["error": error, "kind": v.kind.rawValue, "confirmed": v.confirmed, "why": v.why,
@@ -166,7 +167,7 @@ public struct ContinuityHooks: Sendable {
     func take(_ t: ContinuityTask, _ via: String, _ store: ContinuityStore) async -> Taken {
         guard t.owner == .none else { return .nothing }
         let news = await runner(store, config).catchUp(t)
-        if news?.busy == true, !overridden(t, store) { return .busy }
+        if news?.busy ?? runner(store, config).possiblyActive(t), !overridden(t, store) { return .busy }
         guard let summary = news?.summary ?? t.codexSummary, (try? store.transfer(t.id, from: .none, to: .claude)) == true else { return .nothing }
         if let p = news?.progress { try? store.setSeen(t.id, mark: p.lastTurn, path: p.path, seen: CodexProgress.modified(p.path)) }
         try? store.setDelivered(t.id, true); try? store.setState(t.id, .active)
@@ -203,7 +204,7 @@ public struct ContinuityHooks: Sendable {
         }
         func wait(_ text: String) -> String? { typed ? json(["decision": "block", "reason": text]) : context(text + " Do not change files yet.", shown: text) }
         let folder = t.folder.lastPathComponent
-        let busy = "CrossPoint: Codex is still working on its turn in \(folder). Wait for it to finish or stop it in Codex, then send your message again. To continue here anyway, type /crosspoint:switch claude --now first."
+        let busy = "CrossPoint: Codex is still working on its turn in \(folder), or CrossPoint cannot check that it has stopped. Wait for it to finish or stop it in Codex, then send your message again. To continue here anyway, type /crosspoint:switch claude --now first."
         if t.owner == .claude {
             guard typed, o["session_id"] as? String == t.claudeSession else { return nil }
             switch await late(t, store) {

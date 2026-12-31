@@ -64,6 +64,12 @@ public struct ContinuityRunner: Sendable {
         guard try store.transfer(id, from: .claude, to: .transferring) else {
             throw ContinuityError.handoff("Claude does not hold this task (it moved, or another handoff is running)")
         }
+        // Two sessions can each queue a handoff: only the newest task of the folder may start.
+        if let newest = try store.openContinuityTask(project: t.project), newest.id != id {
+            try store.transfer(id, from: .transferring, to: .claude)
+            try store.setState(id, .closed)
+            throw ContinuityError.handoff("a newer task replaced this one in this folder, so it was not started")
+        }
         let started = now()
         var server: CodexAppServer?
         do {
@@ -75,7 +81,7 @@ public struct ContinuityRunner: Sendable {
             t.checkpointClaude = cp
             guard let tp = t.claudeTranscript else { throw ContinuityError.handoff("no Claude transcript path") }
             // Second trip: Codex keeps its thread and only needs what is new on Claude's side.
-            let known = t.codexThread, attachments = dir.appendingPathComponent("attachments")
+            let known = t.codexThread, joins = known != nil && t.lastClaudeEvent == nil, attachments = dir.appendingPathComponent("attachments")
             var ctx = try TranscriptContext.read(transcript: URL(fileURLWithPath: tp), attachmentsDir: attachments, after: known == nil ? nil : t.lastClaudeEvent)
             if ctx.entrypoint == nil { ctx.entrypoint = t.claudeEntrypoint }
             if let i = t.instruction { try ctx.attach(i, attachments) }
@@ -134,6 +140,7 @@ public struct ContinuityRunner: Sendable {
                 throw ContinuityError.codex("the session import did not produce a thread. \(s.stderr.suffix(300))")
             }
             try await resumeThread(&t, thread, s, project)
+            _ = try? await s.request("thread/name/set", ["threadId": t.codexThread!, "name": TranscriptContext.title(transcript: tp, prompts: ctx.prompts, folder: name(t))], timeout: 10)
             let p = try? await CodexProgress.read(s, thread: t.codexThread!, after: nil, now: now())
             t.codexMark = p?.lastTurn; t.codexPath = p?.path
             }
@@ -143,7 +150,7 @@ public struct ContinuityRunner: Sendable {
             var inApp: String?
             let nothingNew = held && quiet && ctx.dialogue.isEmpty && changes.isEmpty && ctx.attachments.isEmpty
             if held, !nothingNew {
-                inApp = try await sendToOpenThread(t, s, Self.brief(t, ctx, changes, sameThread: true, queued: true) + Self.quoted(t.instruction), ctx, project)
+                inApp = try await sendToOpenThread(t, s, Self.brief(t, ctx, changes, sameThread: true, joins: joins, queued: true) + Self.quoted(t.instruction), ctx, project)
                 if inApp == nil { try await fork(&t, known!, s, project) }
             }
             if quiet {
@@ -152,7 +159,7 @@ public struct ContinuityRunner: Sendable {
                     let end = now().addingTimeInterval(pickupSeconds)
                     while now() < end, try await CodexProgress.turn(s, t.codexThread!, id: turn)?.ended == false { try await Task.sleep(for: .milliseconds(500)) }
                     if t.codexMark == lastBefore { t.codexMark = turn }
-                } else if !nothingNew { try await inject(Self.brief(t, ctx, changes, sameThread: sameThread, wait: true), ctx, s, t.codexThread!) }
+                } else if !nothingNew { try await inject(Self.brief(t, ctx, changes, sameThread: sameThread, joins: joins, wait: true), ctx, s, t.codexThread!) }
                 s.close(); WorkerProcess.clear(id)
                 t.state = .withCodex; t.codexSummary = Self.summary(t, status: "waiting", report: "", delta: []); t.deliveredToClaude = false
                 t.codexSeen = CodexProgress.modified(t.codexPath)
@@ -173,10 +180,10 @@ public struct ContinuityRunner: Sendable {
             // 4. The owner's exact words and the images, plus what is already done. With an instruction, that goes in as a
             // note, and the turn itself is just the owner's instruction: it reads naturally in Codex and comes back as theirs.
             if let i = t.instruction {
-                try await inject(Self.brief(t, ctx, changes, sameThread: sameThread), ctx, s, t.codexThread!)
+                try await inject(Self.brief(t, ctx, changes, sameThread: sameThread, joins: joins), ctx, s, t.codexThread!)
                 return try await work(t, s, input: [["type": "text", "text": i, "text_elements": []]], project: project, started: started)
             }
-            var input: [[String: Any]] = [["type": "text", "text": Self.brief(t, ctx, changes, sameThread: sameThread), "text_elements": []]]
+            var input: [[String: Any]] = [["type": "text", "text": Self.brief(t, ctx, changes, sameThread: sameThread, joins: joins), "text_elements": []]]
             input += ctx.attachments.filter(\.isImage).map { ["type": "localImage", "path": $0.path] }
             return try await work(t, s, input: input, project: project, started: started)
         } catch {
@@ -273,6 +280,8 @@ public struct ContinuityRunner: Sendable {
         let snap = LimitSnapshot.fromCodex(r.value, at: now())
         try store.saveSnapshot(snap)
         if let ok = r["ordinaryUsageAllowed"] as? Bool { return !ok }
+        // No clear answer is not "there is room": without it CrossPoint cannot know it would stay inside the plan.
+        guard snap.fiveHourPercent != nil || snap.sevenDayPercent != nil else { throw QuotaUnknown() }
         return Self.blockedUntil(snap) != nil
     }
 
@@ -423,7 +432,7 @@ public struct ContinuityRunner: Sendable {
         FileManager.default.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600])
         let h = try FileHandle(forWritingTo: log); defer { try? h.close() }
         let up = { ProcessInfo.processInfo.systemUptime }   // does not advance while the computer sleeps
-        var report = "", acted = false, outOfPlan = false, interrupted = false
+        var report = "", acted = false, outOfPlan = false, interrupted = false, unreadChecks = 0
         var lastHeard = up(), lastCheck = up()
         while true {
             if let n = await s.nextNotification(timeout: pollSeconds) {
@@ -449,10 +458,13 @@ public struct ContinuityRunner: Sendable {
             }
             if !outOfPlan, up() - lastCheck > limitCheckSeconds {
                 lastCheck = up()
-                if (try? await codexIsFull(s)) == true {
+                let full = try? await codexIsFull(s)
+                unreadChecks = full == nil ? unreadChecks + 1 : 0
+                // Three unreadable checks in a row (about three minutes): stop rather than risk using purchased credits.
+                if full == true || unreadChecks >= 3 {
                     outOfPlan = true
                     _ = try? await s.request("turn/interrupt", ["threadId": thread, "turnId": turn], timeout: 20)
-                    try store.log(id, "codex.limit", ["why": "included usage is spent; stopped before any credits"])
+                    try store.log(id, "codex.limit", ["why": full == true ? "included usage is spent; stopped before any credits" : "could not read the plan's usage three times; stopped to keep clear of purchased credits"])
                 }
             }
             if acted, !interrupted, ((try? store.count(id, "switch.now", since: "codex.steer")) ?? 0) > 0 { acted = false; interrupted = true }
@@ -488,7 +500,7 @@ public struct ContinuityRunner: Sendable {
         if let news = await catchUp(t) {
             if news.busy, !force { throw Self.stillWorking }
             t.codexSummary = news.summary; seen = news.progress
-        }
+        } else if !force, possiblyActive(t) { throw Self.stillWorking }
         guard try store.transfer(id, from: .none, to: .returning) else { throw ContinuityError.handoff("the task moved before Claude could take it") }
         let before = t.claudeResetsAt
         var args = ["--resume", session, "-p", t.codexSummary ?? "Continue the task.", "--output-format", "json"]
@@ -540,13 +552,14 @@ public struct ContinuityRunner: Sendable {
 
     // MARK: text
 
-    static func brief(_ t: ContinuityTask, _ c: TranscriptContext, _ changes: [String], sameThread: Bool = false, queued: Bool = false, wait: Bool = false) -> String {
+    static func brief(_ t: ContinuityTask, _ c: TranscriptContext, _ changes: [String], sameThread: Bool = false, joins: Bool = false, queued: Bool = false, wait: Bool = false) -> String {
         let manual = t.limitKind == "manual", quiet = wait || t.waitsForOwner
         var l = ["\(CodexProgress.mark) " + (manual ? "The owner moved this conversation from Claude Code to you. You share the same project folder."
                                               : "You are continuing a coding task that Claude Code was doing in this same project folder. Claude stopped because: \(LimitVerdict.Kind.label(t.limitKind))."
                                               + (t.claudeResetsAt.map { " Claude is expected back at \(ISO8601DateFormatter().string(from: $0))." } ?? ""))]
         if sameThread {
-            l += ["You already know the earlier part. This is what the owner and Claude said since then:", ""]
+            l += [joins ? "The owner chose to continue in this chat with another Claude conversation about the same folder. This is what was said there:"
+                        : "You already know the earlier part. This is what the owner and Claude said since then:", ""]
             for x in recent(c.dialogue) { l += ["--- \(x.owner ? "Owner" : "Claude") ---", x.text, ""] }
             if c.dialogue.isEmpty { l += ["(nothing new was said)", ""] }
         } else {
@@ -606,6 +619,14 @@ public struct ContinuityRunner: Sendable {
         return m.timeIntervalSince(seen) > 2
     }
 
+    /// When Codex cannot be asked, its record of the thread is the evidence: untouched for ten minutes, nothing is writing.
+    /// No record to look at is not proof, so it counts as possibly busy.
+    func possiblyActive(_ t: ContinuityTask) -> Bool {
+        guard t.codexThread != nil else { return false }
+        guard let m = CodexProgress.modified(t.codexPath) else { return true }
+        return now().timeIntervalSince(m) < 600
+    }
+
     /// Reads what happened in the Codex thread that Claude does not know yet, and writes it up for Claude. No model call.
     /// Nil when Codex cannot be asked: then the summary written when Codex stopped is used.
     public func catchUp(_ t: ContinuityTask) async -> (summary: String, busy: Bool, progress: CodexProgress)? {
@@ -643,12 +664,17 @@ public struct ContinuityRunner: Sendable {
                  "Codex thread \(t.codexThread ?? "?") (`codex resume \(t.codexThread ?? "")`).\(end.map { " " + $0 } ?? "")"]
         if let delta { l += ["", "Files changed since you last had it:"]
         l += delta.isEmpty ? ["(none)"] : Array(delta.prefix(limit == .max ? delta.count : 60)) + (limit != .max && delta.count > 60 ? ["… and \(delta.count - 60) more"] : []) }
+        if let p = progress, !p.toolActions.isEmpty {
+            let shown = p.toolActions.suffix(limit == .max ? p.toolActions.count : 40)
+            l += ["", "Tools Codex used outside plain file work. They may have changed things elsewhere, so check before doing any of them again:"]
+            l += (p.toolActions.count > shown.count ? ["… \(p.toolActions.count - shown.count) earlier ones are in the complete record"] : []) + shown
+        }
         if let p = progress {
             let text = p.text(limit: limit)
             l += ["", "Everything said there, in order. What the owner told Codex counts as if it had been said to you:", "", text.isEmpty ? "(nothing was said)" : text]
             if limit != .max, text != p.text() { l += ["", "Shortened. The complete exchange: \(Home.task(t.id).appendingPathComponent("handoff-to-claude.md").path)"] }
         } else { l += ["", "Codex's own report:", report.isEmpty ? "(no report)" : report] }
-        return (l + ["", "Do not redo finished work. Check the files before editing. Continue only with what the owner asks or what is still not done."]).joined(separator: "\n")
+        return (l + ["", "Not in this note: Codex's reasoning, command output, and anything done outside this thread.", "Do not redo finished work. Check the files before editing. Continue only with what the owner asks or what is still not done."]).joined(separator: "\n")
     }
 
     static func importedThread(_ params: [String: Any]) -> String? {
@@ -675,4 +701,9 @@ public struct HandoffRecord: Codable, Sendable {
     public var task: ContinuityTask
     public var context: TranscriptContext
     public var changes: [String]
+}
+
+/// Codex did not say how much of the plan is left. CrossPoint will not start unattended work on a guess.
+struct QuotaUnknown: LocalizedError {
+    var errorDescription: String? { "Codex did not say how much of your ChatGPT plan is left, so CrossPoint did not start. It never works without knowing it stays inside your plan, because it must not use purchased credits." }
 }

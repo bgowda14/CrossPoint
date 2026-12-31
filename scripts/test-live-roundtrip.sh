@@ -25,18 +25,19 @@ python3 "$HERE/scripts/live/make_reference_image.py" "$SANDBOX/uploads/ui-refere
 cd "$P"; git init -q; printf "__pycache__/\n" > .gitignore; echo "# test" > README.md; git add -A; git -c user.name=t -c user.email=t@localhost commit -qm base
 
 say LIVE "setup, typed in Claude Code (no model)"
-"${CLEAN[@]}" claude -p "/crosspoint:setup --share codex --return checkpoint --claude-model sonnet" --plugin-dir "$PLUGIN" --output-format json </dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["result"]); print("turns", d["num_turns"], "cost", d["total_cost_usd"])'
+"${CLEAN[@]}" claude -p "/crosspoint:setup --share none --return checkpoint --claude-model sonnet" --plugin-dir "$PLUGIN" --setting-sources project,local --output-format json </dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["result"]); print("turns", d["num_turns"], "cost", d["total_cost_usd"])'
+python3 "$HERE/scripts/live/allow_sandbox.py" "$S" || exit 1
 J="$(basename "$(grep -l "$S/" "$HOME"/Library/LaunchAgents/io.github.bgowda14.crosspoint.*.plist)" .plist)"; echo "background job $J"
 
 say LIVE "Claude starts the task (Sonnet, cut off after 4 turns)"
-"${CLEAN[@]}" claude -p "@\"$SANDBOX/uploads/ui-reference.png\" $(cat "$HERE/scripts/live/prompt.txt")" --plugin-dir "$PLUGIN" --model sonnet --permission-mode acceptEdits --max-turns 4 --output-format json </dev/null > "$S/claude-leg.json"
+"${CLEAN[@]}" claude -p "@\"$SANDBOX/uploads/ui-reference.png\" $(cat "$HERE/scripts/live/prompt.txt")" --plugin-dir "$PLUGIN" --setting-sources project,local --model sonnet --permission-mode acceptEdits --max-turns 4 --output-format json </dev/null > "$S/claude-leg.json"
 SID=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["session_id"])' "$S/claude-leg.json"); TP=$(ls "$HOME"/.claude/projects/*/"$SID.jsonl"); BYTES=$(wc -c < "$TP"); SHA=$(head -c "$BYTES" "$TP" | shasum -a 256)
 
 say SIMULATED "usage limit: a local stand-in refuses Claude's next request like a used-up 5-hour window, back in ${RESET_IN}s"
 rm -f "$S/port"; python3 "$HERE/scripts/live/mock_limit_server.py" "$S/port" plan "$RESET_IN" & M=$!; until [ -s "$S/port" ]; do sleep 0.1; done
 # Same session, real Claude Code, its own limit handling and the plugin's own hook. The token is made up, so your login is not used here.
 "${CLEAN[@]}" CLAUDE_CODE_OAUTH_TOKEN=made-up-not-a-token ANTHROPIC_BASE_URL="http://127.0.0.1:$(cat "$S/port")" CLAUDE_CODE_MAX_RETRIES=0 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
-  claude -p "Go on with the remaining requirements." --resume "$SID" --plugin-dir "$PLUGIN" --model sonnet --permission-mode acceptEdits </dev/null
+  claude -p "Go on with the remaining requirements." --resume "$SID" --plugin-dir "$PLUGIN" --setting-sources project,local --model sonnet --permission-mode acceptEdits </dev/null
 kill $M; wait $M 2>/dev/null; rm -f "$S/port"
 T=""; for _ in $(seq 1 60); do T=$(q "select id from continuity_tasks"); [ "$(q "select owner from continuity_tasks")" = codex ] && [ -f "$S/tasks/$T/worker.json" ] && break; sleep 0.5; done
 TH1=$(q "select codex_thread from continuity_tasks"); echo "Codex has it: codex://threads/$TH1"

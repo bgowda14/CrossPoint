@@ -101,6 +101,19 @@ public struct TranscriptContext: Codable, Sendable, Equatable {
         return c
     }
 
+    /// What to call this conversation elsewhere: the name it has in Claude, else the owner's first words, else the folder.
+    static func title(transcript: String, prompts: [Prompt], folder: String) -> String {
+        var own: String?, ai: String?
+        for l in ((try? String(contentsOfFile: transcript, encoding: .utf8)) ?? "").split(separator: "\n") where l.contains("-title\"") {
+            guard let e = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any] else { continue }
+            if e["type"] as? String == "custom-title" { own = e["customTitle"] as? String ?? own }
+            if e["type"] as? String == "ai-title" { ai = e["aiTitle"] as? String ?? ai }
+        }
+        let said = prompts.first { !$0.text.hasPrefix("<") && !$0.text.hasPrefix("/") }?.text.replacing(/@"[^"]+"|@\/\S+/, with: "")
+        let name = [own, ai, said].compactMap { $0?.split(whereSeparator: \.isWhitespace).joined(separator: " ") }.first { !$0.isEmpty && !$0.hasPrefix("/") } ?? "Claude conversation in \(folder)"
+        return name.count > 70 ? String(name.prefix(69)) + "…" : name
+    }
+
     /// `@"/path with spaces"` and `@/plain/path` references in a prompt.
     static func atPaths(_ s: String) -> [String] {
         let re = try! NSRegularExpression(pattern: #"@"([^"]+)"|@(/[^\s"]+)"#)

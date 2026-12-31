@@ -131,8 +131,8 @@ public struct LimitVerdict: Codable, Sendable, Equatable {
     /// A usage limit of some kind (confirmed or not), as opposed to auth, outage, context and so on.
     public var isUsageLimit: Bool { confirmed || kind.rawValue.hasSuffix("_unconfirmed") }
 
-    /// How full a window must be to count as the cause.
-    static let fullPercent = 95.0
+    /// How full a window must be to count as the cause: spent, not merely near (a 429 at 95% can be a passing error).
+    static let fullPercent = 100.0
 
     public static func classify(error: String, details: String, snapshot: LimitSnapshot?, notice: ClaudeLimitNotice? = nil, now: Date = Date()) -> LimitVerdict {
         let low = details.lowercased()

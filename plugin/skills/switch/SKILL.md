@@ -1,7 +1,7 @@
 ---
 description: Move this conversation to Codex (with an optional new instruction), or back to Claude
 disable-model-invocation: true
-argument-hint: "codex [instruction] | claude [--now]"
+argument-hint: "codex [--new | --continue] [instruction] | claude [--now]"
 ---
 The CrossPoint plugin answers `/crosspoint:switch` itself, before it reaches you. If you can read this, its hook did not run.
 

@@ -85,10 +85,12 @@ final class ContinuityTests: XCTestCase {
     func testLimitClassification() {
         let five = LimitVerdict.classify(error: "rate_limit", details: "", snapshot: snap(100, 40))
         XCTAssertTrue(five.confirmed); XCTAssertEqual(five.kind, .fiveHour)
-        let both = LimitVerdict.classify(error: "rate_limit", details: "", snapshot: snap(100, 99))
+        let both = LimitVerdict.classify(error: "rate_limit", details: "", snapshot: snap(100, 100))
         XCTAssertEqual(both.kind, .fiveHourAndSevenDay)
-        XCTAssertEqual(both.resetsAt, snap(100, 99).sevenDayResets.map { _ in both.resetsAt! })   // the later reset wins
+        XCTAssertEqual(both.resetsAt, snap(100, 100).sevenDayResets.map { _ in both.resetsAt! })   // the later reset wins
         XCTAssertGreaterThan(both.resetsAt!.timeIntervalSinceNow, 86400)
+        let near = LimitVerdict.classify(error: "rate_limit", details: "", snapshot: snap(95, 99))
+        XCTAssertFalse(near.confirmed, "near full is not proof: a passing 429 looks the same")
         let bare = LimitVerdict.classify(error: "rate_limit", details: "", snapshot: snap(20, 10))
         XCTAssertFalse(bare.confirmed); XCTAssertNil(bare.resetsAt); XCTAssertEqual(bare.kind, .rateLimitUnconfirmed)
         XCTAssertEqual(LimitVerdict.classify(error: "rate_limit", details: "You've hit your weekly limit", snapshot: nil).kind, .sevenDayUnconfirmed)
@@ -282,7 +284,7 @@ final class ContinuityTests: XCTestCase {
         XCTAssertEqual(at("You've hit your Opus limit · resets 3am (UTC)"), "model_limit 2026-12-06T03:00:00Z")
         XCTAssertNil(at("API Error: Rate limit reached")); XCTAssertNil(at("You've hit your 5-hour limit · resets 4am (Not/AZone)"))
         XCTAssertNil(ClaudeLimitNotice.fromRecord(Self.limitRecord(resets: Date().addingTimeInterval(-3600)), now: Date()), "an old limit is not a current one")
-        let both = LimitVerdict.classify(error: "rate_limit", details: "", snapshot: snap(50, 99), notice: .init(kind: .fiveHour, resetsAt: Date().addingTimeInterval(60), source: "x"))
+        let both = LimitVerdict.classify(error: "rate_limit", details: "", snapshot: snap(50, 100), notice: .init(kind: .fiveHour, resetsAt: Date().addingTimeInterval(60), source: "x"))
         XCTAssertEqual(both.kind, .fiveHourAndSevenDay); XCTAssertGreaterThan(both.resetsAt!.timeIntervalSinceNow, 86400, "overlapping windows: the later reset")
     }
 
@@ -298,6 +300,14 @@ final class ContinuityTests: XCTestCase {
         var r = ContinuityRunner(store: store, config: config(edit), codex: f, claude: claude)
         r.pollSeconds = 0.2; r.pickupSeconds = 2; r.notify = { [told] title, _ in told.value.append(title) }; r.start = { _ in }
         return (r, log)
+    }
+
+    func testNoQuotaReadingMeansNoWorkStarts() async throws {
+        let t = try newTask()
+        let (r, log) = try runner("noquota")
+        do { _ = try await r.handoffToCodex(t.id); XCTFail("work started without knowing the plan has room") } catch { XCTAssertTrue("\(error.localizedDescription)".contains("purchased credits"), "\(error)") }
+        let methods = FakeCodex.requests(log).compactMap { $0["method"] as? String }
+        XCTAssertFalse(methods.contains("thread/resume"), "no thread was opened: \(methods)"); XCTAssertFalse(methods.contains("turn/start"))
     }
 
     func testHandoffToCodexUsesTheImporterAndKeepsTheMapping() async throws {
@@ -574,6 +584,24 @@ final class ContinuityTests: XCTestCase {
         XCTAssertEqual(code, 1); XCTAssertTrue(text.contains("cannot agree")); XCTAssertTrue(ContinuityConfig.load().projects.isEmpty)
     }
 
+    func testConsentNeedsTheOwnersClickEvenForForgedHookInput() async throws {
+        var ctx = Commands.Context(cwd: root, session: "s", fromClaudeCode: true)   // what forged hook input looks like
+        let asked = Box<[String]>([])
+        ctx.confirm = { asked.value.append($0); return false }
+        let (no, code) = await Commands.run("setup", ["--share", "codex", "--service", "off"], ctx)
+        XCTAssertEqual(code, 1, no); XCTAssertTrue(no.contains("not confirmed"), no)
+        XCTAssertTrue(ContinuityConfig.load().projects.isEmpty, "nothing changed without the click"); XCTAssertEqual(asked.value.count, 1)
+        ctx.confirm = { _ in true }
+        let (yes, ycode) = await Commands.run("setup", ["--share", "codex", "--service", "off"], ctx)
+        XCTAssertEqual(ycode, 0, yes); XCTAssertTrue(ContinuityConfig.load().projects[0].mayShareWithCodex)
+        ctx.confirm = { _ in false }
+        let (full, fcode) = await Commands.run("setup", ["--full-access-in-app", "on", "--service", "off"], ctx)
+        XCTAssertEqual(fcode, 1, full); XCTAssertFalse(ContinuityConfig.load().projects[0].fullAccessInApp)
+        ctx.confirm = { _ in false }
+        let (off, ocode) = await Commands.run("setup", ["--share", "none", "--service", "off"], ctx)
+        XCTAssertEqual(ocode, 0, off); XCTAssertFalse(ContinuityConfig.load().projects[0].mayShareWithCodex, "withdrawing needs no click")
+    }
+
     func testTypedCommandsAreAnsweredWithoutAModel() async throws {
         let out = await call(hooks(config()), "command", ["command_name": "crosspoint:help", "command_args": "", "session_id": "s"])
         XCTAssertEqual(out?["decision"] as? String, "block"); XCTAssertTrue((out?["reason"] as? String)?.contains("/crosspoint:setup") == true)
@@ -798,10 +826,35 @@ final class ContinuityTests: XCTestCase {
         XCTAssertNil(try store.openContinuityTask(project: root))
     }
 
-    func testUnreadableThreadFallsBackToTheStoredSummary() async throws {
-        var t = try newTask(owner: .none); t.codexSummary = "Codex did R3"; t.codexThread = "thread-1"; t.state = .codexDone; try store.update(t)
+    func testAnUnreadableThreadIsReclaimedOnlyWhenItsRecordIsQuiet() async throws {
+        var t = try newTask(owner: .none); t.codexSummary = "Codex did R3"; t.codexThread = "thread-1"; t.state = .codexDone
+        let record = tmp.appendingPathComponent("rollout.jsonl"); try "{}".write(to: record, atomically: true, encoding: .utf8)
+        t.codexPath = record.path; try store.update(t)
         let (r, _) = try runner("unreadable"); var h = hooks(config()); h.runner = { _, _ in r }
+        let early = await call(h, "user-prompt-submit", ["session_id": "sess-1", "prompt": "hi"])
+        XCTAssertEqual(early?["decision"] as? String, "block", "just written: Codex may still be working")
+        XCTAssertEqual(try store.continuityTask(t.id)!.owner, ContinuityOwner.none)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-900)], ofItemAtPath: record.path)
         let out = injected(await call(h, "user-prompt-submit", ["session_id": "sess-1", "prompt": "hi"])); XCTAssertEqual(out, "Codex did R3")
+    }
+
+    func testAReplacedTaskNeverStarts() async throws {
+        let old = try newTask()
+        try await Task.sleep(for: .milliseconds(20))
+        let newer = try newTask()
+        let (r, log) = try runner("ok")
+        do { _ = try await r.handoffToCodex(old.id); XCTFail("the older task started") } catch { XCTAssertTrue(error.localizedDescription.contains("newer task"), "\(error)") }
+        XCTAssertEqual(try store.continuityTask(old.id)!.state, .closed); XCTAssertTrue(FakeCodex.requests(log).isEmpty, "Codex was not started")
+        XCTAssertTrue(try store.closeIfClaude(newer.id))
+        XCTAssertFalse(try store.transfer(newer.id, from: .claude, to: .transferring), "a closed task cannot be claimed")
+    }
+
+    func testToolCallsComeBackToClaude() {
+        let thread: [String: Any] = ["turns": [["id": "t1", "status": "completed", "completedAt": 1, "items": [
+            ["type": "mcpToolCall", "server": "mail", "tool": "send", "status": "completed", "arguments": ["to": "a@example.com"]],
+            ["type": "agentMessage", "text": "Done"]]]]]
+        let p = CodexProgress.parse(thread, after: nil, now: Date())
+        XCTAssertEqual(p.toolActions.count, 1); XCTAssertTrue(p.toolActions[0].contains("mail.send") && p.toolActions[0].contains("a@example.com"), p.toolActions[0])
     }
 
     func testLongExchangesFitClaudesHookLimitAndAreKeptWhole() async throws {
@@ -1000,5 +1053,113 @@ extension ContinuityTests {
 
         let (missing, failed) = await Commands.login(ctx, codex: nil)
         XCTAssertEqual(failed, 1); XCTAssertTrue(missing.contains("never installs"), missing)
+    }
+}
+
+extension ContinuityTests {
+    func testANewerReleaseIsAnnouncedOnceAndCanBeTurnedOff() async throws {
+        let refs = ["v0.1.0-alpha.7", "v0.1.0-alpha.10", "v0.1.0-alpha.9", "nightly"].map { "abc123\trefs/tags/\($0)" }.joined(separator: "\n")
+        XCTAssertEqual(UpdateCheck.latest(in: refs), "0.1.0-alpha.10", "by number, not by letters")
+        XCTAssertTrue(UpdateCheck.newer("0.1.0", than: "0.1.0-alpha.99")); XCTAssertFalse(UpdateCheck.newer("0.1.0-alpha.7", than: "0.1.0-alpha.7"))
+
+        try Home.makePrivate(Home.url)
+        let told = Box<[String]>([]), asked = Box<[String]>([]), start = Date()
+        func check(_ at: TimeInterval, _ answer: String?, off: Bool = false) async {
+            var c = ContinuityConfig(); if off { c.updateCheck = false }
+            await UpdateCheck.run(config: c, now: start.addingTimeInterval(at), current: "0.1.0-alpha.8", fetch: { asked.value.append("x"); return answer }, notify: { title, _ in told.value.append(title) })
+        }
+        await check(0, refs, off: true)
+        XCTAssertTrue(asked.value.isEmpty, "turned off means no request")
+        await check(0, refs); await check(3600, refs)
+        XCTAssertEqual(asked.value.count, 1, "once a day")
+        await check(90_000, refs); await check(180_000, nil)
+        XCTAssertEqual(told.value, ["CrossPoint 0.1.0-alpha.10 is available"], "said once, also after a failed check")
+        let notice = try XCTUnwrap(UpdateCheck.notice(config: ContinuityConfig(), current: "0.1.0-alpha.8"))
+        XCTAssertTrue(notice.contains("claude plugin update crosspoint@crosspoint")); XCTAssertTrue(notice.contains("auto-update"))
+        XCTAssertNil(UpdateCheck.notice(config: ContinuityConfig(), current: "0.1.0-alpha.10"), "quiet once updated")
+    }
+}
+
+extension ContinuityTests {
+    func testTheCodexAppIsGivenTheFolderBeforeTheChat() throws {
+        var t = try newTask(); t.codexThread = "thread-9"
+        let calls = Box<[String]>([])
+        var ctx = Commands.Context(cwd: root, fromClaudeCode: true)
+        ctx.entrypoint = "claude-desktop"
+        ctx.openProject = { calls.value.append("project \($0)"); return true }
+        ctx.launch = { calls.value.append("open \($0)"); return true }
+        let said = Commands.show(t, ctx, store)
+        XCTAssertEqual(calls.value, ["project \(t.project)", "open codex://threads/thread-9"], "folder first, so the chat is listed in its project")
+        XCTAssertTrue(said.contains("opening it now"), said)
+        calls.value = []; ctx.entrypoint = "cli"
+        _ = Commands.show(t, ctx, store)
+        XCTAssertTrue(calls.value.isEmpty, "a terminal user is not sent to the app")
+    }
+}
+
+extension ContinuityTests {
+    /// Another Claude conversation in the same folder, switched after the first one is done.
+    func afterAFirstChat() async throws -> ((String, [String], String) async -> String, URL) {
+        let (_, type, log) = try switching()
+        _ = await type("sess-1", ["codex"], "codex")
+        try store.setState(try store.openContinuityTask(project: root)!.id, .closed)
+        return (type, log)
+    }
+
+    func testASecondConversationAsksOnceWhichChatToUse() async throws {
+        let (type, log) = try await afterAFirstChat()
+        let before = FakeCodex.requests(log).count
+        let ask = await type("sess-2", ["codex", "fix", "--it"], "codex fix --it")
+        XCTAssertTrue(ask.contains("Nothing moved yet"), ask); XCTAssertTrue(ask.contains("codex --continue fix --it"), ask)
+        XCTAssertNil(try store.openContinuityTask(project: root)); XCTAssertEqual(FakeCodex.requests(log).count, before, "asking starts nothing")
+
+        let said = await type("sess-2", ["codex", "--continue"], "codex --continue")
+        XCTAssertTrue(said.contains("codex resume thread-1"), said)
+        let new = FakeCodex.requests(log).dropFirst(before)
+        XCTAssertFalse(new.contains { $0["method"] as? String == "externalAgentConfig/import" }, "no second chat")
+        XCTAssertTrue(new.contains { "\($0)".contains("another Claude conversation about the same folder") && "\($0)".contains("Decimal only") }, "Codex gets what was said there")
+        XCTAssertEqual(ContinuityConfig.load().projects[0].codexChat, "continue", "remembered")
+    }
+
+    func testANewChatIsRememberedAndTheInstructionStaysWhole() async throws {
+        let (type, log) = try await afterAFirstChat()
+        let before = FakeCodex.requests(log).count
+        _ = await type("sess-2", ["codex", "--new", "keep", "--new", "intact"], "codex --new keep --new intact")
+        let new = FakeCodex.requests(log).dropFirst(before)
+        XCTAssertTrue(new.contains { $0["method"] as? String == "externalAgentConfig/import" })
+        XCTAssertTrue(new.contains { "\($0)".contains("keep --new intact") }, "the owner's words are not touched")
+        XCTAssertEqual(ContinuityConfig.load().projects[0].codexChat, "new")
+    }
+
+    func testTheSameConversationIsNeverAskedAndAFirstSwitchNeither() async throws {
+        let (h, type, _) = try switching()
+        let first = await type("sess-1", ["codex"], "codex"); XCTAssertFalse(first.contains("Nothing moved"), first)
+        _ = await call(h, "user-prompt-submit", ["session_id": "sess-1", "prompt": "hi"])
+        let again = await type("sess-1", ["codex"], "codex"); XCTAssertFalse(again.contains("Nothing moved"), again)
+        XCTAssertNil(ContinuityConfig.load().projects[0].codexChat)
+    }
+
+    func testCodexChatsGetTheConversationsName() async throws {
+        let (_, type, log) = try switching()
+        _ = await type("sess-1", ["codex"], "codex")
+        let set = FakeCodex.requests(log).first { $0["method"] as? String == "thread/name/set" }
+        XCTAssertEqual((set?["params"] as? [String: Any])?["name"] as? String, "R1 split_bill. R2 errors. Design decision: Decimal only.")
+        let f = tmp.appendingPathComponent("t.jsonl"), wake = [TranscriptContext.Prompt(at: nil, text: "<wake reason=\"mention\">")]
+        try "{}".write(to: f, atomically: true, encoding: .utf8)
+        XCTAssertEqual(TranscriptContext.title(transcript: f.path, prompts: wake, folder: "VORTEX"), "Claude conversation in VORTEX")
+        try #"{"type":"ai-title","aiTitle":"Old name"}"#.appending("\n").appending(#"{"type":"ai-title","aiTitle":"Fix the parser"}"#).write(to: f, atomically: true, encoding: .utf8)
+        XCTAssertEqual(TranscriptContext.title(transcript: f.path, prompts: wake, folder: "VORTEX"), "Fix the parser")
+        try #"{"type":"custom-title","customTitle":"My name"}"#.appending("\n").appending(#"{"type":"ai-title","aiTitle":"Fix the parser"}"#).write(to: f, atomically: true, encoding: .utf8)
+        XCTAssertEqual(TranscriptContext.title(transcript: f.path, prompts: wake, folder: "VORTEX"), "My name", "the owner's own name wins")
+        try #"{"type":"custom-title","customTitle":"/crosspoint:setup --share codex"}"#.write(to: f, atomically: true, encoding: .utf8)
+        let after = [TranscriptContext.Prompt(at: nil, text: "/crosspoint:setup --share codex"), .init(at: nil, text: "name a three-legged dog")]
+        XCTAssertEqual(TranscriptContext.title(transcript: f.path, prompts: after, folder: "trial"), "name a three-legged dog", "a command is not a name")
+    }
+
+    func testNewerProvidersAreMentioned() async {
+        let quiet = await TestedVersions.notice { $0 == .claude ? TestedVersions.claude : "0.100.0" }; XCTAssertNil(quiet)
+        let none = await TestedVersions.notice { _ in nil }; XCTAssertNil(none)
+        let said = await TestedVersions.notice { $0 == .claude ? "2.1.1000" : TestedVersions.codex }
+        XCTAssertTrue(said?.contains("Claude Code 2.1.1000") == true && said?.contains("Codex 0") == false, said ?? "nil")
     }
 }

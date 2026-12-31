@@ -18,22 +18,22 @@ def q(sql):
     try: return sqlite3.connect(f"file:{S}/crosspoint.db?mode=ro", uri=True, timeout=5).execute(sql).fetchall()
     except sqlite3.Error: return []
 c = subprocess.Popen(["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--plugin-dir", here + "/dist/crosspoint",
-                      "--model", "sonnet", "--permission-mode", "acceptEdits"], cwd=P, env=env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                      "--setting-sources", "project,local", "--model", "sonnet", "--permission-mode", "acceptEdits"], cwd=P, env=env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 session = held = None
 def say(text):
     """Sends one message in the open conversation and returns (answer, model turns). None: only listens."""
     global session
     print("\n> " + (text or "(nobody types anything)"), flush=True)
     if text: c.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n"); c.stdin.flush()
-    seen = []
+    seen = []; dog = threading.Timer(600, c.kill); dog.daemon = True; dog.start()   # never wait forever
     for line in c.stdout:
         try: m = json.loads(line)
         except ValueError: continue
         session = m.get("session_id") or session
         if m.get("type") == "system": seen.append(str(m.get("content", "")))
         if m.get("type") == "result":
-            r = m.get("result") or "\n".join(x for x in seen if x); print(r, flush=True); return r, m.get("num_turns")
-    return "", None
+            dog.cancel(); r = m.get("result") or "\n".join(x for x in seen if x); print(r, flush=True); return r, m.get("num_turns")
+    dog.cancel(); print("(no answer)", flush=True); return "", None
 def until(sql, want, seconds):
     end = time.time() + seconds
     while time.time() < end:
@@ -41,7 +41,7 @@ def until(sql, want, seconds):
         time.sleep(1)
     return False
 try:
-    r, n = say("/crosspoint:setup --share codex --claude-model sonnet"); check("setup typed in the open conversation, no model", "CrossPoint is on" in r and not n)
+    r, n = say("/crosspoint:setup --share none --claude-model sonnet"); subprocess.run([sys.executable, here + "/scripts/live/allow_sandbox.py", S], check=True); check("setup typed in the open conversation, no model", "CrossPoint is on" in r and not n)
     say("We are naming a new cat food. Decision so far: the name must start with M. Answer in one line; write no files."); first = session
     r, n = say("/crosspoint:switch codex"); th = (q("select codex_thread from continuity_tasks") or [[None]])[0][0]
     check("switched by hand, no model", "waiting for you there" in r and not n and bool(th))

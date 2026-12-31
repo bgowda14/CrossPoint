@@ -21,7 +21,7 @@
 - Claude continues with the permissions the conversation has. If it has to ask you for something, it waits for your answer.
 - If both are out, whoever is back first continues. If Claude reports a limit again right after being woken, CrossPoint stops waking it after four times within an hour.
 - After a switch by hand, nothing comes back by itself: send a message in the Claude conversation.
-- The Mac has to be awake. After sleep or a restart, CrossPoint catches up within a minute.
+- The Mac has to be awake. After sleep or a restart, CrossPoint catches up within a minute. If it sleeps in the middle of a switch into a chat that is open in Codex, the work can continue in a copy of that chat; nothing is lost.
 - Recognising a limit relies partly on a detail of Claude Code's session file that is not documented. If it changes, CrossPoint uses the error message or the status line. Without confirmation it does not hand over.
 
 **Setup**

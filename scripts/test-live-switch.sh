@@ -3,6 +3,7 @@
 #   scripts/package.sh && scripts/test-live-switch.sh --live
 # LIVE: Claude (Sonnet) and Codex answer on your subscriptions and use a little of their quota. Nothing is simulated.
 # "In Codex" means the native command `codex exec resume <thread>`, which knows nothing about CrossPoint.
+# Your own Claude settings are left out: a Stop hook of yours could replace the answers that are checked here.
 # Isolated: a fresh folder under ~/crosspoint-sandbox with its own records.
 set -uo pipefail
 [ "${1:-}" = "--live" ] || { echo "Refusing: pass --live to spend a small amount of real Claude and Codex quota."; exit 2; }
@@ -12,14 +13,15 @@ CLEAN=(env -i HOME="$HOME" PATH="$PATH" USER="$USER" TERM=xterm LANG=en_US.UTF-8
 say() { printf '\n[%s] %s\n' "$1" "$2"; }
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; FAILS=$((FAILS+1)); fi; }
 q() { sqlite3 -cmd ".timeout 3000" "$DB" "$1" 2>/dev/null; }
-claude_() { (cd "$P" && "${CLEAN[@]}" claude -p "$1" "${@:2}" --plugin-dir "$PLUGIN" --model sonnet --permission-mode acceptEdits --output-format json </dev/null); }
+claude_() { (cd "$P" && "${CLEAN[@]}" claude -p "$1" "${@:2}" --plugin-dir "$PLUGIN" --setting-sources project,local --model sonnet --permission-mode acceptEdits --output-format json </dev/null); }
 result() { python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["result"]); print("   (turns %s, session %s)" % (d["num_turns"], d["session_id"]), file=sys.stderr)'; }
 codex_() { (cd "$P" && "${CLEAN[@]}" codex exec resume "$TH" -c sandbox_mode=workspace-write "$1" </dev/null 2>/dev/null | tail -12); }
 
 mkdir -p "$P" "$S" "$SANDBOX/uploads"; chmod 700 "$S"
 python3 "$HERE/scripts/live/make_reference_image.py" "$IMG"
 cd "$P"; git init -q; printf "__pycache__/\n" > .gitignore; echo "# test" > README.md; git add -A; git -c user.name=t -c user.email=t@localhost commit -qm base
-claude_ "/crosspoint:setup --share codex --claude-model sonnet --service off" | result
+claude_ "/crosspoint:setup --share none --claude-model sonnet --service off" | result
+python3 "$HERE/scripts/live/allow_sandbox.py" "$S" || exit 1
 
 say LIVE "1. Discussing the design with Claude (no files)"
 R=$(claude_ "@\"$IMG\" We will build a tip splitter together; this image is how its page must look. Decisions: money is Decimal, never float; each share is rounded UP to the next cent; the Python package is called tipcalc. Only discuss: confirm in three lines, write no files.")
@@ -57,6 +59,17 @@ check "Claude knows the second round" 'echo "$B" | grep -qi "tip_only"'
 check "Claude is told the instruction as your words" '[ "$(q "select count(*) from continuity_events where kind='"'claude.context_injected'"' and data like '"'%ownerMessages_:1%'"'")" -ge 1 ]'
 check "no commits, no stashes" '[ "$(git rev-list --count HEAD)" = 1 ] && [ -z "$(git stash list)" ]'
 check "all tests pass" 'python3 -m unittest discover -s tests >/dev/null 2>&1'
+say LIVE "7. Another Claude conversation in the same folder: asked once, then it joins the same Codex chat"
+SID2=$(claude_ "The mascot is a green otter. Only answer OK." | python3 -c 'import json,sys; print(json.load(sys.stdin)["session_id"])')
+B=$(claude_ "/crosspoint:switch codex" --resume "$SID2" | result 2>&1); echo "$B"
+check "it asks which chat, and moves nothing" 'echo "$B" | grep -q "Nothing moved yet"'
+B=$(claude_ "/crosspoint:switch codex --continue" --resume "$SID2" | result 2>&1); echo "$B"
+check "it joined the chat used last" 'echo "$B" | grep -q "codex resume $TH"'
+B=$(codex_ "What is the mascot, and what is the project's code name? One line, no files."); echo "$B"
+check "Codex knows both conversations" 'echo "$B" | grep -qi otter && echo "$B" | grep -qi "blue heron"'
+check "the Codex chat has a readable name" 'grep "$TH" "$HOME/.codex/session_index.jsonl" | tail -1 | grep -qi "thread_name.*[a-z]"; '
+grep "$TH" "$HOME/.codex/session_index.jsonl" | tail -1
+
 say EVENTS ""
 q "select printf('%7.1f', at-(select min(at) from continuity_events)), kind, substr(coalesce(data,''),1,150) from continuity_events order by seq" | tr '|' ' '
 "${CLEAN[@]}" "$S/bin/crosspoint" uninstall

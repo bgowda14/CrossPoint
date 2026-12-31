@@ -44,8 +44,10 @@ check "it detects both sign-ins (here: signed out)" 'echo "$R" | grep -q "Claude
 check "asking authorizes nothing" '[ ! -e "$V/config.json" ]'
 AGENT=$(cd "$P" && "${CLEAN[@]}" CLAUDECODE=1 "$HERE/dist/crosspoint/libexec/crosspoint" setup --share codex 2>&1)
 check "an agent cannot consent for the user" 'echo "$AGENT" | grep -q "cannot agree" && [ ! -e "$V/config.json" ]'
-R="$(ask '/crosspoint:setup --share codex --return checkpoint')"
-check "typed consent turns it on for this folder only" 'echo "$R" | grep -q "CrossPoint is on" && [ "$(python3 -c "import json; print(len(json.load(open(\"$V/config.json\"))[\"projects\"]))")" = 1 ]'
+# A person agrees in a macOS dialog; nobody is here to click it, so this throwaway home's own record is set directly.
+R="$(ask '/crosspoint:setup --share none --return checkpoint')"
+python3 -c "import json,sys; c=json.load(open(sys.argv[1])); [p.update(shareWith=['codex']) for p in c['projects']]; json.dump(c,open(sys.argv[1],'w'))" "$V/config.json"; chmod 600 "$V/config.json"
+check "setup turns it on for this folder only" 'echo "$R" | grep -q "CrossPoint is on" && [ "$(python3 -c "import json; print(len(json.load(open(\"$V/config.json\"))[\"projects\"]))")" = 1 ]'
 check "crosspoint works as a terminal command" '[ "$("$H/.local/bin/crosspoint" version)" = "$(python3 -c "import json; print(json.load(open(\"$HERE/plugin/.claude-plugin/plugin.json\"))[\"version\"])")" ]'
 check "records are private to the user" '[ "$(stat -f %Lp "$V")" = 700 ] && [ "$(stat -f %Lp "$V/config.json")" = 600 ]'
 check "the local settings cannot be committed" '[ -z "$(git status --porcelain)" ]'
@@ -80,7 +82,7 @@ NOW=$(date +%s)
 sqlite3 "$V/crosspoint.db" "insert into continuity_tasks(id,project,claude_session,owner,state,limit_kind,limit_confirmed,claude_resets_at,codex_thread,created,updated) values('cp-dead','$P','s','codex','codex_working','five_hour',1,$((NOW+9000)),'t',$NOW,$NOW)"
 for _ in $(seq 1 75); do O=$(sqlite3 "$V/crosspoint.db" "select owner from continuity_tasks where id='cp-dead'"); [ "$O" = none ] && break; sleep 1; done
 check "work whose process died (crash, restart) is recovered by the job alone" '[ "$O" = none ]'
-for _ in $(seq 1 75); do E=$(sqlite3 "$V/crosspoint.db" "select count(*) from continuity_events where kind='codex.continue' or kind like '%failed%'"); [ "$E" != 0 ] && break; sleep 1; done
+for _ in $(seq 1 75); do E=$(sqlite3 "$V/crosspoint.db" "select count(*) from continuity_events where kind='codex.continue_failed'"); [ "$E" != 0 ] && break; sleep 1; done
 for _ in $(seq 1 30); do sleep 1; [ "$(sqlite3 "$V/crosspoint.db" "select owner from continuity_tasks where id='cp-dead'")" = none ] && break; done
 echo "     events: $(sqlite3 "$V/crosspoint.db" "select group_concat(kind,' ') from continuity_events")"
 check "its retry is refused while signed out and nobody holds the folder" '[ "$(sqlite3 "$V/crosspoint.db" "select owner from continuity_tasks where id='"'cp-dead'"'")" != codex ]'

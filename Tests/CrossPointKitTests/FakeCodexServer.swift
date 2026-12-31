@@ -38,6 +38,8 @@ for line in sys.stdin:
         state["reads"] += 1
         if mode == "exhausted" or (mode == "runsout" and state["reads"] > 1):
             out({"id": i, "result": {"ordinaryUsageAllowed": False, "rateLimits": {"primary": {"usedPercent": 100, "resetsAt": 4102444800}, "secondary": {"usedPercent": 40, "resetsAt": 4102444900}}}})
+        elif mode == "noquota":
+            out({"id": i, "result": {}})
         else:
             out({"id": i, "result": {"ordinaryUsageAllowed": True, "rateLimits": {"primary": {"usedPercent": 3, "resetsAt": 4102444800}}}})
     elif meth == "externalAgentConfig/import":

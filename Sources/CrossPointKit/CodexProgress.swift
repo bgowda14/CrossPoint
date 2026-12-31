@@ -9,6 +9,8 @@ public struct CodexProgress: Sendable, Equatable {
         case command(String, Int?)
         case attachment(String)
         case files([String])
+        /// A connector (MCP) or app tool Codex used: it may have changed something outside the folder.
+        case tool(String, String)
     }
     public var entries: [Entry] = []
     /// The newest turn in the thread: the point to continue from next time.
@@ -106,6 +108,10 @@ public struct CodexProgress: Sendable, Equatable {
                 case "agentMessage": if let x = (i["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !x.isEmpty { p.entries.append(.codex(x)) }
                 case "plan": if let x = i["text"] as? String, !x.isEmpty { p.entries.append(.codex("Plan: " + x)) }
                 case "commandExecution": if let x = i["command"] as? String { p.entries.append(.command(x, (i["exitCode"] as? NSNumber)?.intValue)) }
+                case "mcpToolCall", "dynamicToolCall":
+                    let name = [i["server"] as? String ?? i["namespace"] as? String, i["tool"] as? String].compactMap { $0 }.joined(separator: ".")
+                    let args = i["arguments"].flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes]) }.map { String(decoding: $0, as: UTF8.self) } ?? ""
+                    if !name.isEmpty { p.entries.append(.tool("\(name) \(args.prefix(200))", i["status"] as? String ?? "")) }
                 case "fileChange":
                     let f = (i["changes"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? String }.map { $0.hasPrefix(cwd) && cwd != "/" ? String($0.dropFirst(cwd.count)) : $0 }
                     if !f.isEmpty { p.entries.append(.files(f)) }
@@ -115,6 +121,9 @@ public struct CodexProgress: Sendable, Equatable {
         }
         return p
     }
+
+    /// Every tool call, kept apart from the conversation so that shortening it never hides one.
+    public var toolActions: [String] { entries.compactMap { if case .tool(let x, let s) = $0 { "\(x)\(s.isEmpty ? "" : " (\(s))")" } else { nil } } }
 
     public var ownerMessages: [String] { entries.compactMap { if case .owner(let x) = $0 { x } else { nil } } }
 
@@ -128,6 +137,7 @@ public struct CodexProgress: Sendable, Equatable {
                 case .command(let x, let c): return "Codex ran: \(x.prefix(200))\(c.map { " (exit \($0))" } ?? "")"
                 case .files(let f): return "Codex changed: \(f.joined(separator: ", "))"
                 case .attachment(let x): return "Owner attached: \(x)"
+                case .tool(let x, let s): return "Codex used a tool: \(x)\(s.isEmpty ? "" : " (\(s))")"
                 }
             }.joined(separator: "\n\n")
         }

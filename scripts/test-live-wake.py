@@ -7,7 +7,7 @@ import glob, json, os, sqlite3, subprocess, sys, threading, time
 if "--live" not in sys.argv: sys.exit("Refusing: pass --live to spend a small amount of real Codex quota.")
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); home = os.path.expanduser("~")
 run = time.strftime("wake-%Y%m%d-%H%M%S"); box = home + "/crosspoint-sandbox"; P, S = f"{box}/{run}", f"{box}/.state-{run}"
-os.makedirs(P); os.makedirs(S, 0o700); plugin = ["--plugin-dir", here + "/dist/crosspoint"]
+os.makedirs(P); os.makedirs(S, 0o700); plugin = ["--plugin-dir", here + "/dist/crosspoint", "--setting-sources", "project,local"]
 env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "CROSSPOINT_CODEX") if k in os.environ} | {"LANG": "en_US.UTF-8", "CROSSPOINT_HOME": S, "CROSSPOINT_NO_NOTIFICATIONS": "1"}
 sh = lambda *a: subprocess.run(a, cwd=P, env=env, text=True, capture_output=True, stdin=subprocess.DEVNULL).stdout
 open(P + "/README.md", "w").write("# test\n"); sh("git", "init", "-q"); sh("git", "add", "-A"); sh("git", "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-qm", "base")
@@ -26,7 +26,7 @@ def until(sql, want, seconds):
 at = lambda kind: (q(f"select max(at) from continuity_events where kind='{kind}'") or [[None]])[0][0] or 0
 provider = c = None
 try:
-    check("set up", "CrossPoint is on" in sh("claude", "-p", "/crosspoint:setup --share codex", *plugin))
+    check("set up", "CrossPoint is on" in sh("claude", "-p", "/crosspoint:setup --share none", *plugin)); subprocess.run([sys.executable, here + "/scripts/live/allow_sandbox.py", S], check=True)
     provider = subprocess.Popen(["python3", here + "/scripts/live/mock_limit_server.py", S + "/port", "plan", "75"])
     while not os.path.exists(S + "/port") or not open(S + "/port").read(): time.sleep(0.1)
     away = env | {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop", "CLAUDE_CODE_OAUTH_TOKEN": "made-up-not-a-token", "ANTHROPIC_BASE_URL": "http://127.0.0.1:" + open(S + "/port").read(),

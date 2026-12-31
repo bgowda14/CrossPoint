@@ -194,14 +194,25 @@ extension ContinuityStore {
     /// Atomically moves ownership `from` → `to`. False if someone else changed it first.
     @discardableResult
     public func transfer(_ id: String, from: ContinuityOwner, to: ContinuityOwner) throws -> Bool {
-        let n = try execute("UPDATE continuity_tasks SET owner=?, updated=? WHERE id=? AND owner=?",
+        let n = try execute("UPDATE continuity_tasks SET owner=?, updated=? WHERE id=? AND owner=?\(to == .transferring ? " AND state<>'closed'" : "")",
                                     [to.rawValue, Date().timeIntervalSince1970, id, from.rawValue])
         if n == 1 { try log(id, "owner", ["from": from.rawValue, "to": to.rawValue]) }
         return n == 1
     }
 
+    /// Closes a task only while Claude holds it, in one step: a task that has started moving is never closed from outside.
+    public func closeIfClaude(_ id: String) throws -> Bool {
+        try execute("UPDATE continuity_tasks SET state='closed', updated=? WHERE id=? AND owner='claude'", [Date().timeIntervalSince1970, id]) == 1
+    }
+
     public func continuityTask(_ id: String) throws -> ContinuityTask? {
         try select("SELECT \(Self.continuityColumns) FROM continuity_tasks WHERE id=?", [id], map: Self.row).first
+    }
+
+    /// The Codex chat CrossPoint used last in a project, also when that task is closed.
+    public func lastCodexThread(project: String) throws -> String? {
+        try select("SELECT \(Self.continuityColumns) FROM continuity_tasks WHERE project=? AND codex_thread IS NOT NULL ORDER BY updated DESC LIMIT 1",
+                   [project], map: Self.row).first?.codexThread
     }
 
     /// The task currently open in a project (not closed), newest first.

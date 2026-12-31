@@ -31,6 +31,8 @@ public struct ContinuityProject: Codable, Sendable, Equatable {
     public var codexModel: String?
     /// Work CrossPoint starts may run in a conversation that has full access in the Codex app (explicit consent).
     public var fullAccessInApp: Bool = false
+    /// Where a new Claude conversation goes: the folder's last Codex chat ("continue") or its own ("new"). Nil: ask at the first manual switch.
+    public var codexChat: String?
     /// Show limits in this project's status line (chained with the owner's own).
     public var statusLine: Bool = true
     /// The `statusLine` value this project's local settings had before (JSON), restored on removal.
@@ -38,7 +40,7 @@ public struct ContinuityProject: Codable, Sendable, Equatable {
 
     public init(path: String, shareWith: [AIProvider] = [.codex]) { self.path = path; self.shareWith = shareWith }
 
-    enum CodingKeys: String, CodingKey { case path, autoFallback, shareWith, preferred, returnPolicy, handoffOnUnconfirmedLimit, claudeModel, codexModel, fullAccessInApp, statusLine, previousStatusLine }
+    enum CodingKeys: String, CodingKey { case path, autoFallback, shareWith, preferred, returnPolicy, handoffOnUnconfirmedLimit, claudeModel, codexModel, fullAccessInApp, codexChat, statusLine, previousStatusLine }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         path = try c.decode(String.self, forKey: .path)
@@ -50,6 +52,7 @@ public struct ContinuityProject: Codable, Sendable, Equatable {
         claudeModel = try c.decodeIfPresent(String.self, forKey: .claudeModel)
         codexModel = try c.decodeIfPresent(String.self, forKey: .codexModel)
         fullAccessInApp = try c.decodeIfPresent(Bool.self, forKey: .fullAccessInApp) ?? false
+        codexChat = try c.decodeIfPresent(String.self, forKey: .codexChat)
         statusLine = try c.decodeIfPresent(Bool.self, forKey: .statusLine) ?? true
         previousStatusLine = try c.decodeIfPresent(String.self, forKey: .previousStatusLine)
     }
@@ -67,6 +70,8 @@ public struct ContinuityConfig: Codable, Sendable, Equatable {
     public var projects: [ContinuityProject] = []
     /// Where `codex` is, when the owner had to say (`setup --codex-path`).
     public var codexPath: String?
+    /// `setup --update-check off` stores false; otherwise a newer release is looked for once a day.
+    public var updateCheck: Bool?
     public init(projects: [ContinuityProject] = []) { self.projects = projects }
 
     public static var file: URL { Home.config }

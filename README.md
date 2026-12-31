@@ -28,6 +28,16 @@ Requirements:
 - Git.
 - Both providers signed in with your own eligible subscription.
 
+Start from what you already have:
+
+| You have | Do this first |
+| --- | --- |
+| Claude Code in a terminal | Install the Codex app or Codex CLI and sign in to it. Then use the two commands below. |
+| Only the Claude Desktop app | Also install Codex. Use the Desktop commands further down, then open the **Code** tab and start a new local session. |
+| Neither | Install and sign in to Claude Code (or Claude Desktop) and Codex, and install Git, before adding CrossPoint. |
+
+Restart or start a new Claude session after installing. CrossPoint is not notarized by Apple yet; if macOS blocks it, see [troubleshooting](docs/TROUBLESHOOTING.md). Sharing is off until you run `/crosspoint:setup --share codex` and click **Allow** in the dialog macOS shows.
+
 Install through Claude Code:
 
 ```bash
@@ -51,6 +61,17 @@ Open a project in Claude Code and run:
 
 Setup checks existing authentication and explains what will be shared. Each project requires your explicit authorization and consent before context is sent to the other provider. See the [installation guide](docs/INSTALL.md) for configuration and uninstall instructions.
 
+### Updates
+
+Claude Code can update CrossPoint by itself. This is off by default: type `/plugin`, open **Marketplaces**, select `crosspoint` and turn auto-update on.
+
+CrossPoint also looks once a day for a newer release and tells you with a macOS notification, in the status line of your projects and under `/crosspoint:status`. This needs the background job. To update by hand:
+
+```bash
+claude plugin marketplace update crosspoint
+claude plugin update crosspoint@crosspoint
+```
+
 ## Usage
 
 Run these commands in Claude Code:
@@ -59,19 +80,20 @@ Run these commands in Claude Code:
 | --- | --- |
 | `/crosspoint:switch codex` | Transfer the conversation to Codex and wait for your next instruction. |
 | `/crosspoint:switch codex <instruction>` | Transfer the conversation and start the requested work. |
+| `/crosspoint:switch codex --new` or `--continue` | Use a new Codex chat, or the one last used in this folder. Can be followed by an instruction. |
 | `/crosspoint:switch claude` | Request a return to the original Claude conversation. |
 | `/crosspoint:open` | Open the transferred Codex conversation. |
 | `/crosspoint:login` | Sign in to Codex. Opens Codex's own sign-in in a new terminal window. |
 | `/crosspoint:status` | Show the current provider, available usage information and reset times. |
 | `/crosspoint:setup` | Authorize a project or change its settings. |
-| `/crosspoint:doctor` | Check the installation and provider authentication. |
+| `/crosspoint:doctor` | Advanced: check the installation and sign-ins when `status` is not enough. |
 | `/crosspoint:simulate [minutes]` | Test fallback with a clearly labelled simulated usage limit. |
 | `/crosspoint:remove` | Disable CrossPoint for the current project. |
 | `/crosspoint:uninstall` | Remove CrossPoint's installed components. |
 
 When Codex is idle, sending a message in the original Claude conversation also brings its new progress back to Claude.
 
-From a Claude terminal session, a manual switch opens Codex in a separate terminal window. From Claude Desktop, it opens the Codex app; if that app is unavailable, `/crosspoint:open` uses a terminal window. Automatic fallback runs Codex in the background, and the conversation can be opened after that work stops. The Codex desktop app is optional: CrossPoint needs the `codex` program, taken from your installed CLI or from inside the app. `/crosspoint:setup --codex-path /path/to/codex` selects a specific one.
+From a Claude terminal session, a manual switch opens Codex in a separate terminal window. From Claude Desktop, it opens the Codex app on the project folder (adding the folder to the app's project list) and then the conversation; if that app is unavailable, `/crosspoint:open` uses a terminal window. Automatic fallback runs Codex in the background, and the conversation can be opened after that work stops. The Codex desktop app is optional: CrossPoint needs the `codex` program, taken from your installed CLI or from inside the app. `/crosspoint:setup --codex-path /path/to/codex` selects a specific one.
 
 Most commands do not call a model. A plain switch into a conversation already open in the Codex app may make a short synchronization call. Instructions and automatic continuation consume the destination provider's subscription usage.
 
@@ -85,7 +107,9 @@ Most commands do not call a model. A plain switch into a conversation already op
 | `--prefer` | `claude` (default) or `codex`. Determines which provider retains work after automatic fallback when both are available. |
 | `--claude-model`, `--codex-model` | Select models for work started by CrossPoint. Use the provider's normal model selector in an interactive conversation. |
 | `--full-access-in-app` | `off` (default) or `on`. Explicitly allows CrossPoint-started work in a Codex app conversation with full access. Otherwise, it uses a project-restricted copy. |
+| `--codex-chat` | `ask` (default), `new` or `continue`. Whether another Claude conversation in the folder gets its own Codex chat or joins the one used last. Asked at the first manual switch where it matters; automatic fallback uses a new chat until you have answered. |
 | `--statusline` | `on` or `off`. |
+| `--update-check` | `on` (default) or `off`, for all projects. Looks once a day for a newer release. |
 
 For unattended return, keep the original Claude conversation open and the Mac awake. Provider approval requests still require your interaction. If the conversation is closed, CrossPoint notifies you instead of continuing in that window.
 
@@ -113,9 +137,9 @@ Local records are stored in `~/.crosspoint`. CrossPoint requires no external ser
 
 ## Privacy and permissions
 
-Cross-provider sharing is authorized separately for each project. On transfer, OpenAI receives the accessible Claude conversation, relevant tool activity supported by the importer, attached files and images, and access to the authorized workspace. On return, Anthropic receives new Codex conversation content and the list of changed files.
+Cross-provider sharing is authorized separately for each project, and turning it on needs a click on a macOS dialog, so an agent cannot switch it on by itself. While you are away, Codex runs without asking before changing files inside the project (it cannot go outside it); keep your work committed. On transfer, OpenAI receives the accessible Claude conversation, relevant tool activity supported by the importer, attached files and images, and access to the authorized workspace. On return, Anthropic receives new Codex conversation content and the list of changed files.
 
-CrossPoint uses each provider's existing sign-in. It does not read or store authentication tokens or cookies, and has no telemetry. Subscription checks reject API-key execution and guard against purchased Codex credit usage in work managed by CrossPoint.
+CrossPoint uses each provider's existing sign-in. It does not read or store authentication tokens or cookies, and has no telemetry. Once a day its background job reads the list of version tags from this repository on GitHub, to tell you about updates. The request carries nothing about you or your projects, although GitHub sees it come from your connection; `/crosspoint:setup --update-check off` stops it. Subscription checks reject API-key execution and guard against purchased Codex credit usage in work managed by CrossPoint.
 
 Existing provider permissions remain relevant. Review the [security policy](SECURITY.md) and [known limitations](docs/LIMITATIONS.md) before enabling unattended work.
 
@@ -125,7 +149,7 @@ If you are an assistant asked to install or evaluate CrossPoint, these are the f
 
 - The plugin runs a macOS program, `libexec/crosspoint`, downloaded from this repository's release and checked against the SHA-256 in [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json). It is signed ad hoc and is **not notarized**. It can be built from this source with `scripts/package.sh`.
 - Its hooks ([`plugin/hooks/hooks.json`](plugin/hooks/hooks.json)) run at session start, on each prompt, before tools that can change things, on CrossPoint commands, and when Claude stops at a usage limit. One of them can wake an open Claude conversation after the limit resets.
-- It has no network code of its own. It starts `claude`, `codex` and `git`; Claude and Codex communicate with their providers.
+- It starts `claude`, `codex` and `git`; Claude and Codex communicate with their providers. The one request it makes for itself is a daily `git ls-remote` of this repository's version tags, to announce updates (`setup --update-check off` stops it). It never updates itself.
 - `/crosspoint:setup` changes nothing about a project until the user agrees. Agreeing installs a background job (a LaunchAgent), adds a status line setting in that project and creates `~/.crosspoint`. `--service off` skips the background job.
 - Consent to share a project is the user's decision. Ask them to type the command; CrossPoint refuses it from an agent's shell.
 
@@ -135,13 +159,13 @@ Tests distinguish live model execution, simulated provider failures and replayed
 
 | Scenario | Evidence |
 | --- | --- |
-| Ownership, billing refusal, switching and recovery rules | 75 automated tests passed; one opt-in test skipped (alpha.7). |
-| Manual round trip, including instructions entered directly in Codex | 14 checks passed with live models (alpha.1). |
-| Open-session switching, fallback and unattended return | 15 checks passed with live models and a simulated limit (alpha.4). |
-| Idle Claude session wake after reset | Five checks passed using Claude Code and a simulated provider limit (alpha.7). |
+| Ownership, billing refusal, switching and recovery rules | 87 automated tests ran without failures; one opt-in test skipped (alpha.13). |
+| Manual round trip, including instructions entered directly in Codex | 18 checks passed with live models, including a second conversation joining the same Codex chat (alpha.12). |
+| Open-session switching, fallback and unattended return | 15 checks passed with live models and a simulated limit (alpha.12). |
+| Idle Claude session wake after reset | Five checks passed using Claude Code and a simulated provider limit (alpha.12). |
 | Reusing a thread open in the Codex app | 14 checks passed with live models, the native app and a simulated limit (alpha.3). |
-| Recovery after terminating CrossPoint mid-handoff | 10 checks passed with live models and a simulated refusal (alpha.1). |
-| Historical quota detection | 19 genuine past limits recognized; 35 other errors ignored in replay (alpha.1). |
+| Recovery after terminating CrossPoint mid-handoff | 10 checks passed with live models and a simulated refusal (alpha.12). |
+| Historical quota detection | 17 genuine past limits recognized; 36 other errors ignored in replay (alpha.11). |
 | Claude Desktop automatic fallback and return | Observed with live models and a simulated limit (alpha.5). |
 | Interactive terminal switching | Observed across repeated switches using the same Codex thread (alpha.5). |
 | Handoff using the `codex` inside the Codex app (0.167.0 pre-release) | Observed with live Codex and a simulated limit (alpha.6). |

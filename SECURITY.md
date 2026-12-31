@@ -9,8 +9,11 @@ Please do not open a public issue. Use **Report a vulnerability** on the reposit
 - It runs as you, as a Claude Code plugin, plus one background job (`io.github.bgowda14.crosspoint`) that macOS starts once a minute.
 - It acts only in folders you turned on with `/crosspoint:setup`. Symbolic links are resolved first, so a folder cannot pretend to be inside one of them.
 - It starts your own `claude` and `codex`. Codex may write in the project folder only (`workspace-write`), read-only if Claude was in plan mode, and is told not to commit or push. That is Codex's own sandbox; CrossPoint adds no access.
+- **Background Codex does not ask you before acting.** When CrossPoint runs Codex for you (a switch, or a usage limit while you are away), it runs with approvals off: it cannot ask for more access than the folder and any request for more is declined, but inside the project folder it can create, change and delete files without asking. It is told not to commit or push. Git is your undo: keep work committed. CrossPoint has no approval gate of its own yet.
+- **Agreeing to share is confirmed in a macOS dialog.** Turning on sharing, full app access or a custom Codex program shows a dialog on your screen that you click Allow in. Typed commands alone are not enough, because an agent could fake them. This is a guard, not a wall: the answer is stored in `~/.crosspoint/config.json`, a file that any program running as you, including an agent you let write outside the project, could change. Turning sharing off needs no click.
+- **No purchased credits.** CrossPoint starts Codex work only when Codex clearly reports room in your plan, and stops if it cannot read that for three minutes in a row. This is a best effort on CrossPoint's side, not a limit Codex enforces.
 - A Claude session it resumes keeps the permission mode it had. "Skip all permission checks" is not carried over.
-- It has no network code. Content leaves your Mac only through `claude` and `codex`.
+- Content leaves your Mac only through `claude` and `codex`. CrossPoint makes one request of its own: once a day it reads this repository's version tags with `git ls-remote`, to announce updates. Nothing about you or your projects is part of it (GitHub sees your connection). `setup --update-check off` stops it. CrossPoint never downloads or installs an update itself.
 
 ## Logins and billing
 

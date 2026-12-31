@@ -34,7 +34,7 @@ Type `/crosspoint:setup`. It shows both sign-ins and what would be shared. If yo
 /crosspoint:setup --share codex
 ```
 
-You should see "CrossPoint is on for …/crosspoint-trial". Other projects stay off.
+A macOS dialog asks you to confirm: click **Allow** within 30 seconds. You should see "CrossPoint is on for …/crosspoint-trial". Other projects stay off.
 
 ## 4. Claude preferred, Codex as fallback
 

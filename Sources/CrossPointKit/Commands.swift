@@ -14,6 +14,10 @@ public enum Commands {
         /// Where this Claude runs ("cli", "claude-desktop", ...), and how a link or file is opened (tests pass their own).
         public var entrypoint: String? = Home.underTests ? nil : ProcessInfo.processInfo.environment["CLAUDE_CODE_ENTRYPOINT"]
         public var launch: @Sendable (String) -> Bool = { CodexWindow.launch($0) }
+        /// Makes the project's folder a project in the Codex app, so its chats are listed there (tests pass their own).
+        /// Asks the owner to agree in a macOS dialog the agent cannot click. Returns true only on their "Allow" (tests pass their own).
+        public var confirm: @Sendable (String) -> Bool = { ConsentDialog.ask($0) }
+        public var openProject: @Sendable (String) -> Bool = { CodexWindow.openProject($0) }
         public init(cwd: String, session: String? = nil, transcript: String? = nil, permissionMode: String? = nil, fromClaudeCode: Bool = false, raw: String = "") {
             self.raw = raw
             self.cwd = cwd; self.session = session; self.transcript = transcript; self.permissionMode = permissionMode; self.fromClaudeCode = fromClaudeCode
@@ -52,6 +56,10 @@ public enum Commands {
       --claude-model M, --codex-model M   ("default" clears it)
       --full-access-in-app on | off if a conversation has full access in the Codex app, may work CrossPoint starts run there
                                     with it? off (default): it runs in a copy that can only change this project's folder
+      --update-check on | off       look once a day for a newer CrossPoint (on)
+      --codex-chat new | continue | ask
+                                    a new Claude conversation gets its own Codex chat, or joins the one used last in this
+                                    folder (asks at your first switch; `switch codex --new` or `--continue` overrides it)
       --statusline on | off         show limits and who is working in this project's status line (on)
 
     crosspoint claude|codex [args]   start the normal CLI with API-key variables removed
@@ -89,6 +97,7 @@ public enum Commands {
             if await ContinuityInstaller.removeSelfIfPluginGone() { return 0 }
             guard !ContinuityConfig.load().projects.isEmpty, let store = try? ContinuityStore() else { return 0 }
             for x in await ContinuityScheduler(store: store, runner: ContinuityRunner(store: store)).tick() { print("\(Date()) \(x.task) \(x.what)") }
+            await UpdateCheck.run()   // last: a slow network must never delay a handoff
             return 0
         case "run", "return":
             do {
@@ -106,6 +115,13 @@ public enum Commands {
     }
 
     public static func run(_ cmd: String, _ a: [String], _ ctx: Context) async -> (String, Int32) {
+        let (text, code) = await answer(cmd, a, ctx)
+        // The commands people look at also say when there is a newer CrossPoint.
+        if ["setup", "status", "doctor", "switch"].contains(cmd), !a.contains("--json"), let notice = UpdateCheck.notice() { return (text + "\n\n" + notice, code) }
+        return (text, code)
+    }
+
+    static func answer(_ cmd: String, _ a: [String], _ ctx: Context) async -> (String, Int32) {
         var args = a
         do {
             switch cmd {
@@ -117,7 +133,7 @@ public enum Commands {
                 }
                 let store = try ContinuityStore()
                 await refreshCodexLimits(store)
-                return (StatusView.report(config: .load(), store: store, cwd: ctx.cwd), 0)
+                return (StatusView.report(config: .load(), store: store, cwd: ctx.cwd) + (await TestedVersions.notice().map { "\n\n" + $0 } ?? ""), 0)
             case "switch": return (try await switchTo(&args, ctx), 0)
             case "simulate": return (try await simulate(args, ctx), 0)
             case "migrate": return (try await ContinuityInstaller.migrate() ?? "There is no earlier Vortex installation to move.", 0)
@@ -224,11 +240,18 @@ public enum Commands {
         let share = try choice("--share", ["codex", "none"]), auto = try choice("--auto", ["on", "off"])
         let ret = try choice("--return", ContinuityReturnPolicy.allCases.map(\.rawValue)), prefer = try choice("--prefer", AIProvider.allCases.map(\.rawValue))
         let full = try choice("--full-access-in-app", ["on", "off"]), line = try choice("--statusline", ["on", "off"]), service = try choice("--service", ["on", "off"])
+        let chat = try choice("--codex-chat", ["new", "continue", "ask"])
         let claudeModel = try take("--claude-model", &args), codexModel = try take("--codex-model", &args)
         let codexPath = try take("--codex-path", &args)
-        // Choosing which program runs as Codex is the owner's own act too.
-        if codexPath != nil, !ctx.fromClaudeCode, ProcessInfo.processInfo.environment["CLAUDECODE"] != nil {
-            throw ContinuityError.notAllowed("an agent cannot choose this for you. Type it yourself: /crosspoint:setup --codex-path /path/to/codex")
+        if let check = try choice("--update-check", ["on", "off"]) { var c = ContinuityConfig.load(); c.updateCheck = check == "on" ? nil : false; try c.save() }
+        // Choosing which program runs as Codex is the owner's own act too. Hook input can be forged by an agent, so a dialog confirms it.
+        if let codexPath, codexPath != "default" {
+            if !ctx.fromClaudeCode, ProcessInfo.processInfo.environment["CLAUDECODE"] != nil {
+                throw ContinuityError.notAllowed("an agent cannot choose this for you. Type it yourself: /crosspoint:setup --codex-path /path/to/codex")
+            }
+            guard ctx.confirm("Let CrossPoint run this program as Codex?\n\n\(Home.expand(codexPath))\n\nIt will receive this project's Claude conversation when you switch.") else {
+                throw ContinuityError.notAllowed("not confirmed. A dialog asks you to agree; nothing was changed. Run the command again and click Allow.")
+            }
         }
         if let codexPath {
             let full = Home.expand(codexPath)
@@ -276,6 +299,9 @@ public enum Commands {
             project (your own line is kept), and a folder for its records, ~/.crosspoint. macOS may say that a background item
             was added: that is this job. Turning it off stops the automatic return.
 
+            Updates: once a day that job asks GitHub whether there is a newer CrossPoint, and tells you. Only the list of
+            versions is read (--update-check off stops it). \(UpdateCheck.automatic)
+
             To agree and turn it on:        \(me) --share codex
             To set it up without sharing:   \(me) --share none
             Options: --return checkpoint|finish|immediate|manual  --prefer claude|codex  --auto on|off  --claude-model M  --codex-model M
@@ -288,11 +314,18 @@ public enum Commands {
         if full == "on", !ctx.fromClaudeCode, ProcessInfo.processInfo.environment["CLAUDECODE"] != nil {
             throw ContinuityError.notAllowed("an agent cannot agree to this for you. Type it yourself: /crosspoint:setup --full-access-in-app on")
         }
+        if share == "codex" || full == "on" {
+            let what = share == "codex" ? "share this project's Claude conversation, your attached files and its folder with Codex (OpenAI, under your own ChatGPT plan)" : "let Codex work with full access in its app on this project"
+            guard ctx.confirm("Let CrossPoint \(what)?\n\n\(root)") else {
+                throw ContinuityError.notAllowed("not confirmed. A dialog asks you to agree on this Mac; nothing was changed. Run the command again and click Allow.")
+            }
+        }
         if let full { p.fullAccessInApp = full == "on" }
         if let share { p.shareWith = share == "codex" ? [.codex] : [] }
         if let auto { p.autoFallback = auto == "on" }
         if let ret { p.returnPolicy = ContinuityReturnPolicy(rawValue: ret)! }
         if let prefer { p.preferred = AIProvider(rawValue: prefer)! }
+        if let chat { p.codexChat = chat == "ask" ? nil : chat }
         if let line { p.statusLine = line == "on" }
         if let claudeModel { p.claudeModel = claudeModel == "default" ? nil : claudeModel }
         if let codexModel { p.codexModel = codexModel == "default" ? nil : codexModel }
@@ -316,6 +349,7 @@ public enum Commands {
           Share with Codex: \(p.mayShareWithCodex ? "yes, this project only" : "no, so nothing can be switched")
           Automatic fallback: \(p.autoFallback && p.mayShareWithCodex ? "on" : "off")
           Back to Claude: \(how[p.effectiveReturn]!)\(p.preferred == .codex ? " (you prefer Codex)" : "")
+          Codex chat for a new conversation: \(p.codexChat == "new" ? "its own" : p.codexChat == "continue" ? "the one used last here" : "asks the first time")
           Models: Claude \(p.claudeModel ?? "as in the session"), Codex \(p.codexModel ?? "your Codex default")
           Background job: \(service == "off" ? "not installed" : "running")
         \(signs.contains { $0.1 == false } ? "\n  Fix the ✗ above, then handoffs can run.\n" : "")
@@ -358,7 +392,12 @@ public enum Commands {
         let store = try ContinuityStore(), open = try store.openContinuityTask(project: root)
         let name = URL(fileURLWithPath: root).lastPathComponent
         if to == .codex {
-            let text = instruction(args, ctx)
+            var chat: String?
+            if let f = args.first, ["--new", "--continue"].contains(f) {
+                chat = String(f.dropFirst(2)); args.removeFirst()
+                if let r = at.raw.range(of: f) { at.raw.removeSubrange(r) }   // the rest is the instruction, word for word
+            }
+            let text = instruction(args, at)
             guard project.mayShareWithCodex else { throw ContinuityError.notAllowed("you have not agreed to share this project with Codex (setup --share codex)") }
             // Signed out is something the owner can fix in a minute: ask, before anything is recorded or moved.
             do { try await SubscriptionGuard.confirm(.codex) }
@@ -378,12 +417,29 @@ public enum Commands {
             } else {
                 guard let (session, path) = ctx.session.flatMap({ s in ctx.transcript.map { (s, $0) } }) ?? latestClaudeSession(root),
                       FileManager.default.fileExists(atPath: path) else { throw ContinuityError.handoff("there is no Claude conversation in \(name) yet. Say something to Claude first") }
+                // This conversation has no Codex chat yet, but the folder does: whose chat it joins is the owner's choice, asked once.
+                let mine = open?.claudeSession == session ? open : nil, last = try store.lastCodexThread(project: root)
+                if mine?.codexThread == nil, last != nil, chat == nil, project.codexChat == nil {
+                    let words = text.map { " " + $0 } ?? ""
+                    return """
+                    Nothing moved yet. \(name) already has a Codex chat. Where should this conversation go?
+                      Its own new chat:        /crosspoint:switch codex --new\(words)
+                      The chat you used last:  /crosspoint:switch codex --continue\(words)
+                    CrossPoint remembers your answer for this project. To change it: /crosspoint:setup --codex-chat new | continue | ask
+                    """
+                }
+                if let chat, project.codexChat == nil, last != nil {
+                    var c = config
+                    if let i = c.projects.firstIndex(where: { $0.path == project.path }) { c.projects[i].codexChat = chat; try c.save() }
+                }
                 if let open, open.claudeSession == session { t = open } else {
                     if let open { try store.setState(open.id, .closed) }
                     t = ContinuityTask(id: ContinuityTask.newId(), project: root, claudeSession: session, claudeTranscript: path, claudePermissionMode: ctx.permissionMode,
                                        owner: .claude, state: .active, created: Date(), updated: Date())
                     try store.insert(t)
                 }
+                if chat == "new", t.codexThread != nil { t.codexThread = nil; t.codexMark = nil; t.codexPath = nil; t.codexSeen = nil; t.checkpointCodex = nil; try store.update(t) }
+                else if t.codexThread == nil, let last, (chat ?? project.codexChat) == "continue" { t.codexThread = last; try store.update(t) }
                 t.permissionUpdate(ctx.permissionMode, store)
                 try store.setLimit(t.id, kind: "manual", confirmed: false, resetsAt: nil)
                 try store.setInstruction(t.id, text)
@@ -394,7 +450,8 @@ public enum Commands {
             guard let now = await follow(t.id, store, start: start) else { return "Still moving \(name) to Codex (a long conversation takes longer). /crosspoint:status shows when it is there." }
             if let e = ((try? store.continuityEvents(t.id)) ?? []).last(where: { ["switch.codex", "handoff.failed", "codex.continue_failed"].contains($0.kind) }), e.kind != "switch.codex" {
                 let why = (try? JSONSerialization.jsonObject(with: Data((e.data ?? "").utf8)) as? [String: Any])?["error"] as? String
-                return "\(name) did not move. \(why ?? "")\nNothing was lost: \(now.owner == .claude ? "Claude still has it" : "the Codex conversation is as it was")."
+                let versions = await TestedVersions.notice().map { "\n" + $0 } ?? ""
+                return "\(name) did not move. \(why ?? "")\nNothing was lost: \(now.owner == .claude ? "Claude still has it" : "the Codex conversation is as it was")." + versions
             }
             let held = ((try? store.continuityEvents(t.id)) ?? []).last { $0.kind == "codex.thread" }.map { $0.data?.contains("\"held\":true") == true } ?? false
             let waiting = now.state == .withCodex
@@ -464,7 +521,7 @@ public enum Commands {
     static func show(_ t: ContinuityTask, _ ctx: Context, _ store: ContinuityStore) -> String {
         guard let th = t.codexThread else { return "" }
         if busyHere(t, store) { return "  It works in the background. Once it has finished, /crosspoint:open shows it (codex resume \(th))." }
-        let app = ctx.entrypoint == "claude-desktop" && ctx.launch("codex://threads/\(th)")
+        let app = ctx.entrypoint == "claude-desktop" && { _ = ctx.openProject(t.project); return ctx.launch("codex://threads/\(th)") }()
         return (ctx.entrypoint == "cli" ? "  Open it: /crosspoint:open" : "  Codex app: " + (app ? "opening it now" : "/crosspoint:open")) + "\n  Terminal: codex resume \(th)"
     }
 
@@ -475,7 +532,7 @@ public enum Commands {
         }
         if busyHere(t, store) { return "Codex is still working on this in the background, so it cannot be opened yet. /crosspoint:status shows when it has finished; then type /crosspoint:open again." }
         let line = "\nIn a terminal: codex resume \(th)"
-        if ctx.entrypoint != "cli", ctx.launch("codex://threads/\(th)") { return "Asked macOS to open it in the Codex app (codex://threads/\(th))." + line }
+        if ctx.entrypoint != "cli", { _ = ctx.openProject(t.project); return ctx.launch("codex://threads/\(th)") }() { return "Asked macOS to open it in the Codex app (codex://threads/\(th))." + line }
         if CodexWindow.open(t, project, prompt: nil, launch: ctx.launch) { return "Opening Codex in a new terminal window." + line }
         return "Could not open it by itself." + line
     }
@@ -518,6 +575,7 @@ public enum Commands {
                 line(true, "Codex answers. Plan: \(StatusView.limits(snap) ?? "no reading")\((r["ordinaryUsageAllowed"] as? Bool) == false ? ". It is at its limit now" : "")")
             } catch { line(false, "Codex's app-server did not answer: \(error.localizedDescription)") }
         }
+        if let n = await TestedVersions.notice() { line(nil, n) } else { line(true, "Claude Code and Codex are versions CrossPoint was tested with, or older") }
         let settings = (try? ContinuityInstaller.read(Home.claude.appendingPathComponent("settings.json"))) ?? [:]
         if settings["disableAllHooks"] as? Bool == true { line(false, "Claude Code's setting disableAllHooks is on, so CrossPoint cannot see limits") }
         switch ContinuityInstaller.pluginInstalled() {

@@ -34,7 +34,7 @@ Open a **new** Claude Code conversation afterwards. Conversations that were alre
 
 ## Turn it on for a project
 
-In the project (it must be a Git project; `git init` is enough) type `/crosspoint:setup`, read what it shows, and if you agree type `/crosspoint:setup --share codex`. Do this once for each project.
+In the project (it must be a Git project; `git init` is enough) type `/crosspoint:setup`, read what it shows, and if you agree type `/crosspoint:setup --share codex` and click **Allow** in the macOS dialog that opens (it closes by itself after 30 seconds; type the command again if you missed it). Do this once for each project.
 
 This adds `~/.crosspoint`, one background job, a status line in that project's `.claude/settings.local.json` (your own line is kept and still shown) and, if `~/.local/bin` exists, a `crosspoint` command. Your hooks, skills, permissions, MCP servers and Codex settings are not changed.
 
@@ -46,6 +46,8 @@ claude plugin update crosspoint@crosspoint
 ```
 
 The background copy follows when you next start a conversation.
+
+To have Claude Code do this by itself, type `/plugin`, open **Marketplaces**, select `crosspoint` and turn auto-update on. CrossPoint also tells you when there is a newer release (`/crosspoint:setup --update-check off` stops that).
 
 ## Uninstall
 

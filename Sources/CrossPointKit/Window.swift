@@ -65,6 +65,20 @@ enum CodexWindow {
         return launch(file.path)
     }
 
+    /// `codex app <folder>`: opens the Codex app on the folder, which adds it to the app's project list (once; again does nothing).
+    /// Without this, a chat CrossPoint made for the folder is listed apart from the folder's other chats.
+    static func openProject(_ folder: String) -> Bool {
+        guard !Home.underTests, ProcessInfo.processInfo.environment["CROSSPOINT_NO_NOTIFICATIONS"] == nil, let codex = ProcessRunner.find("codex") else { return false }
+        let p = Process(); p.executableURL = codex; p.arguments = ["app", folder]
+        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
+        p.environment = ProcessRunner.childEnvironment([:])
+        guard (try? p.run()) != nil else { return false }
+        let end = Date().addingTimeInterval(20)
+        while p.isRunning, Date() < end { Thread.sleep(forTimeInterval: 0.1) }
+        if p.isRunning { p.terminate(); return false }
+        return p.terminationStatus == 0
+    }
+
     /// `/usr/bin/open` with a link or a file. Never during tests or rehearsals.
     static let launch: @Sendable (String) -> Bool = { target in
         guard !Home.underTests, ProcessInfo.processInfo.environment["CROSSPOINT_NO_NOTIFICATIONS"] == nil else { return false }
@@ -73,5 +87,21 @@ enum CodexWindow {
         guard (try? p.run()) != nil else { return false }
         p.waitUntilExit()
         return p.terminationStatus == 0
+    }
+}
+
+/// A macOS dialog the owner clicks to agree to sharing. An agent can fake hook input and run commands, but it cannot
+/// press a button in a window on the owner's screen, so this is what makes consent the owner's own.
+enum ConsentDialog {
+    nonisolated(unsafe) static var testAnswer: Bool?
+    static func ask(_ message: String) -> Bool {
+        if Home.underTests { return testAnswer ?? true }
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", "on run a", "-e", "display dialog (item 1 of a) with title \"CrossPoint\" buttons {\"Cancel\", \"Allow\"} default button \"Cancel\" cancel button \"Cancel\" giving up after 30", "-e", "end run", message]
+        let out = Pipe(); p.standardOutput = out; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return false }
+        let data = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
+        let text = String(data: data, encoding: .utf8) ?? ""
+        return p.terminationStatus == 0 && text.contains("button returned:Allow") && !text.contains("gave up:true")
     }
 }
