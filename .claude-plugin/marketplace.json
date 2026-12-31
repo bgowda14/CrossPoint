@@ -10,8 +10,8 @@
       "description": "Move a conversation between Claude Code and Codex, by hand or at a usage limit, and come back with everything that happened",
       "source": {
         "source": "archive",
-        "url": "https://github.com/bgowda14/CrossPoint/releases/download/v0.1.0-alpha.7/crosspoint-plugin-0.1.0-alpha.7.zip",
-        "sha256": "d099d5af7554dad621e6e41ef37599765f3ff50cfe5e04a805c4d98e80accd84"
+        "url": "https://github.com/bgowda14/CrossPoint/releases/download/v0.1.0-alpha.13/crosspoint-plugin-0.1.0-alpha.13.zip",
+        "sha256": "f6b90dc6b9cef8673bd5cb65bf949a98049c4cfa26db7aaf970422fa4575c5b8"
       }
     }
   ]
